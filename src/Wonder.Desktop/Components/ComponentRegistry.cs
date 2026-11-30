@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
-using Wonder.Extensibility.Contracts;
 using Avalonia.Controls;
 
 namespace Wonder.Desktop.Components;
 
-// Native presentation remains a host detail. The public contracts project does not reference Avalonia.
 internal sealed class ComponentRegistry
 {
     private readonly Dictionary<string, ComponentRegistration> _registrations = new(StringComparer.Ordinal);
@@ -40,5 +38,5 @@ internal sealed record ComponentRegistration(ComponentDefinition Definition,
     Func<ComponentPresentationContext, ComponentContent> CreatePresentation,
     ComponentSidebarEntry? SidebarEntry);
 
-// A null action opens the component's full detail view.
+// Only native registrations opt in. A null action opens the component's full detail view.
 internal sealed record ComponentSidebarEntry(string? ActionId = null, Action<Window?>? OpenPage = null, string? Title = null);

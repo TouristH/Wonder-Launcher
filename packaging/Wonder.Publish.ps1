@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 [CmdletBinding()]
-param([ValidateSet('all', 'linux-x64', 'win-x64', 'osx-x64', 'osx-arm64')][string[]]$Runtime = 'all')
+param([ValidateSet('all', 'linux-x64', 'win-x64', 'osx-x64', 'osx-arm64')][string[]]$Runtime = 'all', [switch]$IncludeLightweight)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.Formats.Tar
@@ -19,7 +19,7 @@ $guides = @('README.md','13-wonder-ui-foundation.md','14-settings-component.md',
     '15-portable-data-and-motion.md','16-component-system.md','18-instance-management-and-launch.md',
     '21-settings-pages-and-instance-cards.md','22-instance-selection-and-directory-actions.md',
     '26-account-management.md','28-login-diagnostics-and-default-skins.md',
-    '30-layered-skins-capes-and-avatars.md','31-linux-trial.md','32-native-cross-platform.md','33-download-center.md')
+    '30-layered-skins-capes-and-avatars.md','31-linux-trial.md','32-native-cross-platform.md','33-download-center.md','37-lightweight-distribution.md')
 
 function Copy-ReleaseDocs([string]$destination) {
     New-Item -ItemType Directory -Path (Join-Path $destination 'Guides') -Force | Out-Null
@@ -51,15 +51,22 @@ try {
     New-Item -ItemType Directory -Path $source -Force | Out-Null
     # An explicit source allowlist includes current local changes and new files, never user data.
     Copy-ReleaseDocs $source
-    foreach ($name in @('Wonder.slnx','Directory.Build.props','.gitignore')) {
+    foreach ($name in @('Wonder.slnx','Directory.Build.props','.gitignore','.gitattributes')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $source
     }
-    foreach ($folder in @('src','packaging')) {
+    $solution = [xml](Get-Content -LiteralPath (Join-Path $root 'Wonder.slnx') -Raw)
+    $projectDirectories = @($solution.Solution.Project | ForEach-Object { Split-Path $_.Path -Parent })
+    foreach ($folder in ($projectDirectories + 'packaging')) {
         foreach ($item in (Get-ChildItem -LiteralPath (Join-Path $root $folder) -Recurse -File)) {
-            $relative = [IO.Path]::GetRelativePath($root, $item.FullName)
-            if ($relative -match '(^|[\\/])(bin|obj|WonderData)([\\/]|$)') { continue }
-            $instanceLogo = $relative.Replace('\','/') -match '^src/Wonder.Desktop/Assets/InstanceIcons/[^/]+\.png$'
-            if (!$instanceLogo -and $item.Extension -notin @('.cs','.csproj','.manifest','.axaml','.props','.targets','.ps1','.sh','.plist')) { throw "Review new source file type: $relative" }
+            $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\','/')
+            if ($relative -match '(^|/)(bin|obj|WonderData)(/|$)') { continue }
+            if ($folder -eq 'packaging' -and $item.Name -notin @(
+                'Wonder.Info.plist','Wonder.macOS.entitlements.plist','sign-Wonder-macos.sh',
+                'Wonder.Publish.ps1','Wonder.PublishLightweight.ps1','Wonder.PublishMinimal.ps1',
+                'Wonder.Runtime.ps1','Wonder.Runtime.sh','Wonder.cmd','Wonder.sh')) { continue }
+            $instanceLogo = $relative -match '^src/Wonder.Desktop/Assets/InstanceIcons/[^/]+\.png$'
+            $brandAsset = $relative -match '^src/Wonder.Desktop/Assets/Brand/[^/]+\.(png|ico|svg|md)$'
+            if (!$instanceLogo -and !$brandAsset -and $item.Extension -notin @('.cs','.csproj','.manifest','.axaml','.props','.targets','.ps1','.cmd','.sh','.plist')) { throw "Review new source file type: $relative" }
             $destination = Join-Path $source $relative
             New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
             Copy-Item -LiteralPath $item.FullName -Destination $destination
@@ -77,12 +84,26 @@ try {
         $publish = if ($macOS) { Join-Path $app 'Wonder Launcher.app/Contents/MacOS' } else { $app }
         New-Item -ItemType Directory -Path $publish -Force | Out-Null
         dotnet publish (Join-Path $source 'src/Wonder.Desktop/Wonder.Desktop.csproj') -c Release -r $targetRuntime --self-contained true `
+            -p:RuntimeFrameworkVersion=10.0.15 `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false `
             -p:DebugType=None -p:DebugSymbols=false -o $publish --nologo
         if ($LASTEXITCODE -ne 0) { throw "Publish failed: $targetRuntime" }
+        # The self-contained check below expects the application alone in $app, so documents go in
+        # after it for win/linux and before the tar for macOS.
+        $copyDocs = {
+            # Clear first: copying a directory onto an existing one nests it instead of merging, so
+            # a second run would otherwise keep stale guides and add a Guides/Guides duplicate.
+            $guideTarget = Join-Path $app 'Guides'
+            $licenceTarget = Join-Path $app 'ThirdPartyLicenses'
+            if (Test-Path -LiteralPath $guideTarget) { Remove-Item -LiteralPath $guideTarget -Recurse -Force }
+            if (Test-Path -LiteralPath $licenceTarget) { Remove-Item -LiteralPath $licenceTarget -Recurse -Force }
+            New-Item -ItemType Directory -Path $guideTarget -Force | Out-Null
+            foreach ($name in $documents) { Copy-Item -LiteralPath (Join-Path $source $name) -Destination $app -Force }
+            foreach ($name in $guides) { Copy-Item -LiteralPath (Join-Path $source "Guides/$name") -Destination $guideTarget -Force }
+            Copy-Item -LiteralPath (Join-Path $source 'ThirdPartyLicenses') -Destination $app -Recurse -Force
+        }
         if ($macOS) {
-            foreach ($name in $documents) { Copy-Item -LiteralPath (Join-Path $source $name) -Destination $app }
-            foreach ($folder in @('Guides','ThirdPartyLicenses')) { Copy-Item -LiteralPath (Join-Path $source $folder) -Destination $app -Recurse }
+            & $copyDocs
             $plist = [IO.File]::ReadAllText((Join-Path $source 'packaging/Wonder.Info.plist')).Replace('@VERSION@',$version)
             [IO.File]::WriteAllText((Join-Path $app 'Wonder Launcher.app/Contents/Info.plist'), $plist, [Text.UTF8Encoding]::new($false))
             Copy-Item -LiteralPath (Join-Path $source 'packaging/Wonder.macOS.entitlements.plist') -Destination $app
@@ -108,10 +129,17 @@ try {
             $archive = Join-Path $artifactRoot "Wonder-$version-$targetRuntime$extension"
             Copy-Item -LiteralPath (Join-Path $app $executable) -Destination $archive -Force
             if (!$IsWindows -and $targetRuntime -eq 'linux-x64') { [IO.File]::SetUnixFileMode($archive, [IO.UnixFileMode]493) }
+            & $copyDocs
         }
         $archives += $archive
         # Copy generated files only; keep existing WonderData and running Windows sessions.
         New-Item -ItemType Directory -Path $output -Force | Out-Null
+        # Directory copies merge, so documents and licences left by an older run would survive the
+        # whitelist. Clear those two from the output before copying the current set in.
+        foreach ($folder in @('Guides','ThirdPartyLicenses')) {
+            $stale = Join-Path $output $folder
+            if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
+        }
         foreach ($item in (Get-ChildItem -LiteralPath $app)) {
             $destination = Join-Path $output $item.Name
             $previousExecutable = $null
@@ -127,6 +155,16 @@ try {
         }
         Write-Output "Application: $output"
         Write-Output "Download: $archive"
+    }
+    if ($IncludeLightweight) {
+        $lightweightRuntimes = @($runtimes | Where-Object { $_ -in @('win-x64','linux-x64') })
+        if ($lightweightRuntimes.Count -gt 0) {
+            & (Join-Path $source 'packaging/Wonder.PublishLightweight.ps1') -Runtime $lightweightRuntimes -SourceRoot $source -OutputDirectory $artifactRoot
+            foreach ($rid in $lightweightRuntimes) {
+                $extension = if ($rid -eq 'win-x64') { 'zip' } else { 'tar.gz' }
+                $archives += Join-Path $artifactRoot "Wonder-$version-$rid-lightweight.$extension"
+            }
+        }
     }
     $checksums = foreach ($path in $archives) {
         (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + (Split-Path $path -Leaf)

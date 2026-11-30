@@ -15,7 +15,7 @@ using Wonder.Workspace;
 
 namespace Wonder.Desktop;
 
-internal sealed class InstanceManagerWindow : Window
+internal sealed class InstanceManagerWindow : ToolWindow
 {
     private readonly InstanceService _service;
     private readonly Func<Task<string?>>? _pickDirectory;
@@ -28,10 +28,15 @@ internal sealed class InstanceManagerWindow : Window
     private RootRow[] _rootRows = [];
     private InstanceRow[] _instanceRows = [];
     private readonly Grid _browser = new(), _detailPage = new();
+    private readonly TabControl _detailTabs = new();
+    private readonly InstanceContentPage _contentPage;
     private readonly TextBlock _rootHeading = Text(), _empty = Text(), _detailTitle = Text(), _detailVersion = Text();
     private readonly InstanceIconView _detailIcon = new(48);
     private readonly Dictionary<string, TextBox> _fields = new();
     private readonly Dictionary<string, Draft> _drafts = new();
+    private readonly Dictionary<string, Slider> _memorySliders = new();
+    private bool _balanced;
+    private int _inheritedMinimumMemory = 512, _inheritedMaximumMemory = 4096;
     private readonly ComboBox _fullscreen = new() { ItemsSource = new[] { "继承来源", "窗口", "全屏" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly CheckBox _clearJvm = new() { Content = "清空来源的额外 JVM 参数" }, _clearGame = new() { Content = "清空来源的额外游戏参数" };
     private readonly TextBlock _details = Text(), _effective = Text(), _status = Text(), _error = Text(), _draftStatus = Text();
@@ -42,11 +47,14 @@ internal sealed class InstanceManagerWindow : Window
     private int _pendingRefresh;
     private string? _currentId, _rootPath, _localError;
 
-    public InstanceManagerWindow(InstanceService service, Func<Task<string?>>? pickDirectory = null, InstanceLayout initialLayout = InstanceLayout.Grid, Action<InstanceLayout>? layoutChanged = null)
+    public InstanceManagerWindow(InstanceService service, Func<Task<string?>>? pickDirectory = null, InstanceLayout initialLayout = InstanceLayout.Grid,
+        Action<InstanceLayout>? layoutChanged = null, Action<string, InstanceContentKind>? browseResources = null)
     {
         _service = service; _pickDirectory = pickDirectory; _layoutChanged = layoutChanged;
+        _contentPage = new InstanceContentPage(service, this, browseResources) { Margin = new Thickness(0, 12, 0, 0) };
         Title = "实例管理 · Wonder Launcher"; Width = 1050; Height = 820; MinWidth = 800; MinHeight = 580;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Palette.Background; Foreground = Palette.Text;
+        WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(24) };
         var heading = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 20) };
         heading.Children.Add(new TextBlock { Text = "实例管理", FontSize = 28, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text });
@@ -88,7 +96,7 @@ internal sealed class InstanceManagerWindow : Window
         _empty.Margin = new Thickness(16); Grid.SetRow(_empty, 2); children.Children.Add(_empty);
         Grid.SetColumn(children, 2); _browser.Children.Add(children); body.Children.Add(_browser);
 
-        _detailPage.RowDefinitions = new RowDefinitions("Auto,*,Auto");
+        _detailPage.RowDefinitions = new RowDefinitions("Auto,*");
         var detailHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,18,*,Auto"), Margin = new Thickness(0, 0, 0, 16) };
         detailHeader.Children.Add(Button("返回游戏目录", "← 游戏目录", () =>
         {
@@ -114,7 +122,9 @@ internal sealed class InstanceManagerWindow : Window
         _editor.Children.Add(PageStyles.Card(basic));
         var runtime = SettingSection("Java 与内存", "留空使用全局偏好或来源配置，单实例设置优先。");
         AddField(runtime, "java", "Java 路径", "继承全局或来源；未指定时自动查找 Java");
-        var memory = Pair(); AddField(memory.Left, "min", "最小内存 MiB"); AddField(memory.Right, "max", "最大内存 MiB"); runtime.Children.Add(memory.Grid);
+        AddSliderField(runtime, "min", "最小内存 MiB");
+        AddSliderField(runtime, "max", "最大内存 MiB");
+        LinkMemory();
         _editor.Children.Add(PageStyles.Card(runtime));
         var display = SettingSection("游戏窗口", "为此实例指定窗口尺寸和显示模式。");
         var dimensions = Pair(); AddField(dimensions.Left, "width", "窗口宽度"); AddField(dimensions.Right, "height", "窗口高度"); display.Children.Add(dimensions.Grid);
@@ -129,27 +139,44 @@ internal sealed class InstanceManagerWindow : Window
         _clearGame.IsCheckedChanged += (_, _) => { _fields["game"].IsEnabled = _clearGame.IsChecked != true; MarkDraft(); };
         _fullscreen.SelectionChanged += (_, _) => MarkDraft();
         _editor.Children.Add(Text("数值和路径留空表示继承。保存后用于下次启动，不改写来源启动器的配置。"));
-        _saveActions.Children.Add(Button("保存实例设置", "保存设置", async () => await SaveAsync()));
-        _saveActions.Children.Add(Button("恢复来源设置", "清除实例覆盖", async () =>
+        var saveInstance = Button("保存实例设置", "保存设置", async () => await SaveAsync());
+        saveInstance.Background = Palette.Accent; saveInstance.Foreground = Palette.OnAccent; saveInstance.MinHeight = 36; saveInstance.Padding = new Thickness(18, 8);
+        var resetInstance = Button("恢复来源设置", "清除实例覆盖", async () =>
         {
             if (_currentId is { } id) await SaveSettingsAsync(id, () => _service.UpdateSettingsAsync(id, new()));
-        }));
+        });
+        resetInstance.Background = Brushes.Transparent; resetInstance.BorderThickness = new Thickness(0); resetInstance.Foreground = Palette.Muted;
+        resetInstance.Margin = new Thickness(0, 0, 20, 0);
+        ToolTip.SetTip(resetInstance, "清除此实例的全部覆盖设置，回到来源配置。");
+        _saveActions.Spacing = 10; _saveActions.HorizontalAlignment = HorizontalAlignment.Right;
+        _saveActions.Children.Add(resetInstance); _saveActions.Children.Add(saveInstance);
         var saveFooter = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 0, 0) };
         saveFooter.Children.Add(_saveActions); saveFooter.Children.Add(_draftStatus);
         form.Children.Add(new Expander { Header = "当前有效设置与来源诊断", Content = _effective, HorizontalAlignment = HorizontalAlignment.Stretch });
         var scroll = new ScrollViewer { Content = form, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scroll, 1); _detailPage.Children.Add(scroll); Grid.SetRow(saveFooter, 2); _detailPage.Children.Add(saveFooter);
+        var settingsPage = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
+        settingsPage.Children.Add(scroll);
+        Grid.SetRow(saveFooter, 1); settingsPage.Children.Add(saveFooter);
+        _detailTabs.Items.Add(new TabItem { Header = "启动设置", Content = settingsPage });
+        _detailTabs.Items.Add(new TabItem { Header = "资源管理", Content = _contentPage });
+        _detailTabs.SelectedIndex = 0;
+        Grid.SetRow(_detailTabs, 1); _detailPage.Children.Add(_detailTabs);
         body.Children.Add(_detailPage); Grid.SetRow(body, 1); layout.Children.Add(body);
         var footer = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
         _error.Foreground = Palette.Error; _error.MaxHeight = 70; footer.Children.Add(_error); footer.Children.Add(_status);
         _retry = Button("重试实例索引读取", "重试读取实例索引", async () => { _localError = null; await _service.ReloadAsync(); });
         footer.Children.Add(_retry);
         Grid.SetRow(footer, 2); layout.Children.Add(footer); Content = layout;
+        _detailTabs.SelectionChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Source, _detailTabs)) Refresh();
+        };
         _service.Changed += Changed;
         Closing += (_, args) => _closeWithOwner = args.CloseReason is WindowCloseReason.OwnerWindowClosing or WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
         Closed += (_, _) =>
         {
             _closed = true; _service.Changed -= Changed;
+            _contentPage.Dispose();
             if (_showDetails && !_closeWithOwner) ReadDetailDirectory();
         };
         SetLayout(initialLayout); Refresh();
@@ -234,6 +261,7 @@ internal sealed class InstanceManagerWindow : Window
             _empty.IsVisible = rows.Length == 0;
             if (instance is null) { _showDetails = false; _currentId = null; }
             _browser.IsVisible = !_showDetails; _detailPage.IsVisible = _showDetails;
+            _contentPage.SetInstance(_showDetails && _detailTabs.SelectedIndex == 1 ? instance : null);
             _detailTitle.Text = instance?.Name; ToolTip.SetTip(_detailTitle, instance?.Name);
             _detailVersion.Text = instance?.VersionLabel;
             _detailIcon.IsVisible = instance is not null;
@@ -245,6 +273,9 @@ internal sealed class InstanceManagerWindow : Window
                 var warnings = instance.NativeConfigurationDiagnostic is { } diagnostic ? instance.Warnings.Prepend(diagnostic) : instance.Warnings;
                 _effective.Text = $"Java：{s.JavaPath ?? "自动查找"}\n内存：{s.MinimumMemoryMb}–{s.MaximumMemoryMb} MiB\n窗口：{s.WindowWidth} × {s.WindowHeight} · {(s.FullScreen == true ? "全屏" : "窗口")}\n游戏目录：{s.GameDirectory}\n配置来源：{instance.ConfigSource}\n\n" + string.Join("\n", warnings);
                 var inherited = (instance with { Overrides = new() }).EffectiveSettings;
+                _inheritedMinimumMemory = inherited.MinimumMemoryMb!.Value;
+                _inheritedMaximumMemory = inherited.MaximumMemoryMb!.Value;
+                RebalanceMemory();
                 _fields["min"].PlaceholderText = "继承 · " + inherited.MinimumMemoryMb; _fields["max"].PlaceholderText = "继承 · " + inherited.MaximumMemoryMb;
                 _fields["width"].PlaceholderText = "继承 · " + inherited.WindowWidth; _fields["height"].PlaceholderText = "继承 · " + inherited.WindowHeight;
             }
@@ -263,12 +294,16 @@ internal sealed class InstanceManagerWindow : Window
         var wasUpdating = _updating; _updating = true;
         try
         {
+            var inherited = (instance with { Overrides = new() }).EffectiveSettings;
+            _inheritedMinimumMemory = inherited.MinimumMemoryMb!.Value;
+            _inheritedMaximumMemory = inherited.MaximumMemoryMb!.Value;
             if (!_drafts.TryGetValue(instance.Id, out var draft))
             {
                 var s = instance.Overrides;
                 draft = new(new() { ["name"] = instance.Name, ["java"] = s.JavaPath ?? "", ["directory"] = s.GameDirectory ?? "", ["min"] = s.MinimumMemoryMb?.ToString() ?? "", ["max"] = s.MaximumMemoryMb?.ToString() ?? "", ["width"] = s.WindowWidth?.ToString() ?? "", ["height"] = s.WindowHeight?.ToString() ?? "", ["jvm"] = s.JvmArguments ?? "", ["game"] = s.GameArguments ?? "" }, s.FullScreen is null ? 0 : s.FullScreen == true ? 2 : 1, s.JvmArguments == "", s.GameArguments == "");
             }
             foreach (var field in _fields) field.Value.Text = draft.Text[field.Key];
+            RebalanceMemory();
             _fullscreen.SelectedIndex = draft.Fullscreen; _clearJvm.IsChecked = draft.ClearJvm; _clearGame.IsChecked = draft.ClearGame;
             _draftStatus.Text = _drafts.ContainsKey(instance.Id) ? "未保存的编辑 · 切换实例时保留" : "设置已保存 · 空白项继承全局或来源";
         }
@@ -337,6 +372,69 @@ internal sealed class InstanceManagerWindow : Window
         AutomationProperties.SetName(input, label); input.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) MarkDraft(); };
         _fields[key] = input; panel.Children.Add(input); parent.Children.Add(panel);
     }
+    /// <summary>A field plus a slider for the common case; the box keeps exact values and inheritance.</summary>
+    private void AddSliderField(StackPanel parent, string key, string label)
+    {
+        AddField(parent, key, label);
+        var panel = (StackPanel)parent.Children[^1];
+        var box = _fields[key];
+        // Value starts at the floor: left at the default 0, the first layout pass coerces it up to
+        // Minimum and Avalonia reports that as a value change the handler would write into the box.
+        var slider = new Slider
+        {
+            Minimum = 512, Maximum = 32768, Value = 512, SmallChange = 512, LargeChange = 1024, TickFrequency = 512,
+            IsSnapToTickEnabled = true, MinHeight = 30, Margin = new Thickness(0, 2, 0, 0),
+        };
+        AutomationProperties.SetName(slider, label + "滑块");
+        AutomationProperties.SetHelpText(slider, "拖动调整，或在上方直接输入精确值；留空表示继承。");
+        var syncing = false;
+        slider.PropertyChanged += (_, e) =>
+        {
+            // A range change coerces Value too; that is not the user choosing a number, and writing
+            // it back would turn an inherited (empty) field into a concrete value.
+            if (e.Property != RangeBase.ValueProperty || syncing || _balanced) return;
+            syncing = true;
+            try
+            {
+                var rounded = (int)Math.Round(slider.Value / 512) * 512;
+                if (box.Text != rounded.ToString()) box.Text = rounded.ToString();
+            }
+            finally { syncing = false; }
+        };
+        panel.Children.Add(slider);
+        _memorySliders[key] = slider;
+    }
+
+    /// <summary>The floor and the ceiling move each other's range; the text stays the source of truth.</summary>
+    private void LinkMemory()
+    {
+        foreach (var key in new[] { "min", "max" })
+            _fields[key].PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) RebalanceMemory(); };
+        foreach (var slider in _memorySliders.Values)
+            slider.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) RebalanceMemory(); };
+        RebalanceMemory();
+    }
+
+    private void RebalanceMemory()
+    {
+        if (_balanced || !_memorySliders.TryGetValue("min", out var min) || !_memorySliders.TryGetValue("max", out var max)) return;
+        _balanced = true;
+        try
+        {
+            var hasMin = int.TryParse(_fields["min"].Text, out var minimum);
+            var hasMax = int.TryParse(_fields["max"].Text, out var maximum);
+            if (!hasMin) minimum = _inheritedMinimumMemory;
+            if (!hasMax) maximum = _inheritedMaximumMemory;
+            min.Maximum = Math.Clamp(maximum, 512, 32768);
+            max.Minimum = Math.Clamp(minimum, 512, 32768);
+            // Update both ranges before their values; range coercion must never overwrite a draft.
+            min.Value = Math.Clamp(minimum, min.Minimum, min.Maximum);
+            max.Value = Math.Clamp(maximum, max.Minimum, max.Maximum);
+            min.Opacity = hasMin ? 1 : .6; max.Opacity = hasMax ? 1 : .6;
+        }
+        finally { _balanced = false; }
+    }
+
     private static (Grid Grid, StackPanel Left, StackPanel Right) Pair()
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,16,*") }; var left = new StackPanel(); var right = new StackPanel();
@@ -357,9 +455,24 @@ internal sealed class InstanceManagerWindow : Window
         var instance = _service.Catalog.Instances.FirstOrDefault(x => x.Id == id);
         if (instance is null) return;
         RememberDraft(); _localError = null; _currentId = id;
+        _detailTabs.SelectedIndex = 0;
         LoadFields(instance); _showDetails = true;
         Refresh();
     }
+
+    internal void ShowInstanceList()
+    {
+        RememberDraft(); _showDetails = false; Refresh(); ReadDetailDirectory();
+    }
+
+    internal void ShowMemorySettings(string id)
+    {
+        OpenInstance(id);
+        UpdateLayout();
+        _memorySliders["max"].BringIntoView();
+        _memorySliders["max"].Focus();
+    }
+
     private async Task SelectInstanceAsync(string id)
     {
         _localError = null; _localError = await _service.SelectAsync(id); Refresh();

@@ -12,7 +12,6 @@ using Avalonia.Threading;
 using Wonder.Application;
 using Wonder.Core;
 using Wonder.Infrastructure;
-using Wonder.Extensibility.Contracts;
 using Wonder.Workspace;
 
 namespace Wonder.Desktop.Components;

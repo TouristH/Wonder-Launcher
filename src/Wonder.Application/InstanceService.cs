@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
+using System.Diagnostics;
 using Wonder.Core;
 
 namespace Wonder.Application;
@@ -14,6 +15,7 @@ public sealed partial class InstanceService
     private readonly IInstanceDiscovery _discovery;
     private readonly IGameLauncher _launcher;
     private readonly string _cacheDirectory;
+    private readonly GameFileOperationCoordinator _fileCoordinator;
     private readonly ILaunchAccountProvider? _accounts;
     private readonly Func<LaunchCrashReport, Task>? _offerCrashReport;
     private InstanceCatalog _catalog = new();
@@ -21,15 +23,28 @@ public sealed partial class InstanceService
     private bool _loadFailed, _operation, _pendingLoad;
     private int _pendingSaves;
     private string? _launchId;
+    private (string Id, string InstanceId, string Name, DateTimeOffset StartedAt, long Timestamp, TimeSpan? FinalDuration)? _gameRun;
     private string? _browseDirectory;
     private CancellationTokenSource? _preparation;
     public event EventHandler? Changed;
     public string? Error { get; private set; }
     public string StatusMessage { get; private set; } = "选择已有实例开始。";
     public LaunchPhase LaunchPhase { get; private set; }
+    public GameRunSnapshot? LatestGameRun
+    {
+        get
+        {
+            lock (_gate)
+                return _gameRun is { } run ? new(run.Id, run.InstanceId, run.Name, run.StartedAt,
+                    run.FinalDuration ?? Stopwatch.GetElapsedTime(run.Timestamp), run.FinalDuration is null) : null;
+        }
+    }
+
+    public sealed record GameRunSnapshot(string Id, string InstanceId, string Name, DateTimeOffset StartedAt, TimeSpan Duration, bool Running);
     public bool IsBusy { get { lock (_gate) return _operation || _pendingLoad || _pendingSaves != 0 || _launchId is not null; } }
     public bool IsReadBlocked { get { lock (_gate) return _loadFailed; } }
     public bool IsLoading { get { lock (_gate) return _pendingLoad; } }
+    public int? AvailableInstanceCount { get { lock (_gate) return _pendingLoad || _loadFailed ? null : _catalog.Instances.Count; } }
     public InstanceCatalog Catalog { get { lock (_gate) { var result = Copy(_catalog); result.Instances = result.Instances.Select(x => x with { GlobalSettings = result.GlobalSettings }).ToList(); return result; } } }
     public GameInstance? SelectedInstance { get { lock (_gate) return _catalog.Instances.FirstOrDefault(x => x.Id == _catalog.SelectedInstanceId) is { } item ? Copy(item) with { GlobalSettings = _catalog.GlobalSettings } : null; } }
     public string? SelectedGameDirectory
@@ -45,9 +60,10 @@ public sealed partial class InstanceService
 
     public InstanceService(IInstanceStore store, IInstanceDiscovery discovery, IGameLauncher launcher, string cacheDirectory,
         IInstanceFileOperations? fileOperations = null, ILaunchAccountProvider? accounts = null, Func<LaunchCrashReport, Task>? offerCrashReport = null,
-        bool loadImmediately = true)
+        bool loadImmediately = true, GameFileOperationCoordinator? fileCoordinator = null)
     {
         _store = store; _discovery = discovery; _launcher = launcher; _cacheDirectory = cacheDirectory;
+        _fileCoordinator = fileCoordinator ?? new();
         _files = fileOperations; _accounts = accounts; _offerCrashReport = offerCrashReport;
         _pendingLoad = true;
         if (loadImmediately) Reload();
@@ -390,12 +406,16 @@ public sealed partial class InstanceService
                 exitCode = await _launcher.RunAsync(plan, () =>
                 {
                     processStarted = true;
+                    lock (_gate)
+                        _gameRun = (Guid.NewGuid().ToString("N"), request.Instance.Id, request.Instance.Name,
+                            DateTimeOffset.UtcNow, Stopwatch.GetTimestamp(), null);
                     var kind = request.Session?.Kind switch { AccountKind.Microsoft => "正版", AccountKind.Yggdrasil => "第三方", _ => "离线" };
                     LaunchPhase = LaunchPhase.Running;
                     StatusMessage = request.Instance.Name + " · 游戏运行中（" + kind + "）";
                     Record(StatusMessage);
                     Notify();
                 }, Capture, CancellationToken.None);
+                FinishGameRun();
                 endedAt = DateTimeOffset.UtcNow;
                 StatusMessage = request.Instance.Name + $" · 已退出（代码 {exitCode}）";
                 Record(StatusMessage);
@@ -408,6 +428,7 @@ public sealed partial class InstanceService
             }
             catch (Exception ex)
             {
+                if (processStarted) FinishGameRun();
                 endedAt = DateTimeOffset.UtcNow;
                 StatusMessage = processStarted ? "游戏运行异常" : "启动失败";
                 failureReason = StatusMessage + "：" + Redact(ex.Message);
@@ -452,6 +473,13 @@ public sealed partial class InstanceService
 
     public void CancelPreparation()
     { lock (_gate) if (LaunchPhase == LaunchPhase.Preparing) _preparation?.Cancel(); }
+
+    private void FinishGameRun()
+    {
+        lock (_gate)
+            if (_gameRun is { FinalDuration: null } run)
+                _gameRun = run with { FinalDuration = Stopwatch.GetElapsedTime(run.Timestamp) };
+    }
 
     private void AddLog(string line)
     {

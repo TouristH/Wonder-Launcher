@@ -17,7 +17,6 @@ internal sealed class PolygonButton : Button, ICustomHitTest
     private readonly Polygon _polygon;
     private readonly ClickRipple _ripple;
     private Point? _clickPosition;
-    private IBrush _restingFill = Palette.Active;
     private bool _selected;
 
     public PolygonButton(Points points, Size size, Control content)
@@ -36,20 +35,16 @@ internal sealed class PolygonButton : Button, ICustomHitTest
 
         _polygon = new Polygon { Points = points, IsHitTestVisible = false };
         _ripple = new ClickRipple(_geometry) { IsHitTestVisible = false };
+        var reflection = new GlassSurface(this, _geometry) { IsHitTestVisible = false };
         Template = new FuncControlTemplate<PolygonButton>((_, _) =>
         {
             var surface = new Grid { IsHitTestVisible = false };
             surface.Children.Add(_polygon);
+            surface.Children.Add(reflection);
             surface.Children.Add(_ripple);
             surface.Children.Add(content);
             return surface;
         });
-        UpdateHighlight();
-    }
-
-    public void SetRestingFill(IBrush fill)
-    {
-        _restingFill = fill;
         UpdateHighlight();
     }
 
@@ -89,8 +84,8 @@ internal sealed class PolygonButton : Button, ICustomHitTest
     {
         if (_polygon is null) return;
         var emphasized = _selected || IsPressed || IsFocused;
-        _polygon.Fill = IsPressed || _selected ? Palette.Pressed : IsPointerOver || IsFocused ? Palette.Hover : _restingFill;
-        _polygon.Stroke = emphasized ? Palette.Emphasis : Palette.Accent;
+        _polygon.Fill = IsPressed || _selected ? Palette.Pressed : IsPointerOver || IsFocused ? Palette.Hover : WonderMaterials.GlassFace;
+        _polygon.Stroke = emphasized ? WonderMaterials.ActiveGlassRim : IsPointerOver ? WonderMaterials.HoverRim : WonderMaterials.GlassRim;
         _polygon.StrokeThickness = emphasized ? 2.6 : IsPointerOver ? 1.8 : 1.2;
     }
 }

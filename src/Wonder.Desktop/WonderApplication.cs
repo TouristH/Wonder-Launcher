@@ -18,6 +18,7 @@ public sealed class WonderApplication : Avalonia.Application
             LauncherDiagnostics.Error("Avalonia.Dispatcher", args.Exception);
         RequestedThemeVariant = ThemeVariant.Dark;
         Styles.Add(new FluentTheme());
+        WonderTheme.Install();
         HoverTipBehavior.Initialize();
         ButtonClickRipples.Initialize();
     }
@@ -25,7 +26,11 @@ public sealed class WonderApplication : Avalonia.Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            var window = new MainWindow();
+            window.PrepareDailyStartupLogo();
+            desktop.MainWindow = window;
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

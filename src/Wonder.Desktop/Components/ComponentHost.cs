@@ -3,7 +3,6 @@
 
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
-using Wonder.Extensibility.Contracts;
 using Wonder.Workspace;
 
 namespace Wonder.Desktop.Components;

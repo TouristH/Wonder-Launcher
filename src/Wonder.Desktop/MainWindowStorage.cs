@@ -88,37 +88,63 @@ public sealed partial class MainWindow
 
     protected override void OnClosing(WindowClosingEventArgs args)
     {
-        base.OnClosing(args);
-        if (args.Cancel || _forceClose) return;
+        // A normal close already approved by observers is pending only its visual exit.
+        if (_exitSavedRevision.HasValue && !_forceClose && args.CloseReason == WindowCloseReason.WindowClosing)
+        {
+            if (!_completingDesktopExit) { args.Cancel = true; return; }
+        }
+        else base.OnClosing(args);
+        if (args.Cancel)
+        {
+            if (_exitSavedRevision.HasValue) { _desktopMotion?.Stop(); _exitSavedRevision = null; }
+            if (!_waitingToClose) _downloads.CancelShutdown();
+            return;
+        }
+        if (_forceClose) return;
         if (_waitingToClose) { args.Cancel = true; return; }
 
         _closeError = null;
         try
         {
             var accounts = _accounts.WaitForIdleAsync();
-            var instances = _instances.WaitForPersistenceAsync();
+            var instances = WaitForDownloadsAndInstancesAsync(_downloads.PrepareForShutdownAsync());
             if (!accounts.IsCompletedSuccessfully || !instances.IsCompletedSuccessfully)
             {
                 args.Cancel = true;
                 _accounts.Cancel();
                 _waitingToClose = true;
                 UpdateStorageStatus();
-                UiOperation.Start(() => CloseAfterStorageAsync(accounts, instances), () => _workspaceStorageClosed);
+                var skipExit = _skipDesktopExit || _completingDesktopExit || args.CloseReason != WindowCloseReason.WindowClosing;
+                UiOperation.Start(() => CloseAfterStorageAsync(accounts, instances, skipExit), () => _workspaceStorageClosed);
                 return;
             }
-            CloseWorkspace(args);
-            if (args.Cancel) SetCloseError("布局保存未完成。");
+            // A background update during the exit still gets a final flush.
+            if (_exitSavedRevision != _workspaceRevision) CloseWorkspace(args);
+            if (args.Cancel)
+            {
+                _downloads.CancelShutdown();
+                SetCloseError("布局保存未完成。");
+            }
+            else PlayDesktopExit(args);
         }
         catch (Exception error)
         {
             _waitingToClose = false;
             args.Cancel = true;
+            _downloads.CancelShutdown();
             LauncherDiagnostics.Warn("CloseLauncher", error);
             SetCloseError("本地存储操作异常。");
         }
     }
 
-    internal async Task CloseAfterStorageAsync(Task accounts, Task instances)
+    private async Task WaitForDownloadsAndInstancesAsync(Task downloads)
+    {
+        // An in-flight download can begin instance registration after an earlier storage snapshot.
+        await downloads.ConfigureAwait(false);
+        await _instances.WaitForPersistenceAsync().ConfigureAwait(false);
+    }
+
+    internal async Task CloseAfterStorageAsync(Task accounts, Task instances, bool skipExit = false)
     {
         var pending = Task.WhenAll(accounts, instances);
         try
@@ -130,7 +156,8 @@ public sealed partial class MainWindow
         catch (Exception error)
         {
             LauncherDiagnostics.Warn("WaitForStorageOnClose", pending.Exception ?? error);
-            if (!_workspaceStorageClosed) SetCloseError("等待账户或实例存储操作时失败。");
+            _downloads.CancelShutdown();
+            if (!_workspaceStorageClosed) SetCloseError("等待下载、账户或实例存储操作时失败。");
             return;
         }
         finally
@@ -138,7 +165,10 @@ public sealed partial class MainWindow
             _waitingToClose = false;
             if (!_workspaceStorageClosed) UpdateStorageStatus();
         }
-        if (!_workspaceStorageClosed) Close();
+        if (_workspaceStorageClosed) return;
+        _skipDesktopExit = skipExit;
+        try { Close(); }
+        finally { _skipDesktopExit = false; }
     }
 
     private void SetCloseError(string message)

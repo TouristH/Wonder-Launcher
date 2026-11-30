@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Wonder.Workspace;
@@ -56,6 +57,8 @@ public sealed class Area
 {
     [JsonRequired] public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = "区域";
+    // Preserve area metadata written by other editions when saving a shared portable layout.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalData { get; set; }
     public SidebarEdge SidebarEdge { get; set; }
     public double SidebarExtent { get; set; } = WorkspaceLayout.DefaultSidebarExtent;
     /// <summary>Coordinate origin offset from the full region center, in DIP.</summary>
@@ -76,6 +79,10 @@ public sealed class LayoutNode
 
 public sealed class WorkspaceDocument
 {
+    internal const int MaximumAreas = 128;
+    internal const int MaximumDepth = 24;
+    internal const int MaximumAreaTitleLength = 120;
+
     [JsonRequired] public int Version { get; set; } = 3;
     [JsonRequired] public LayoutNode? Root { get; set; }
     public List<ComponentItem> Library { get; set; } = [];
@@ -227,7 +234,7 @@ public sealed class WorkspaceDocument
 
         // WorkspaceStore permits leaves at depth 24. Check the final topology before
         // changing anything; removing the source can promote the target's subtree.
-        if (TargetDepthAfterRemoval(Root, 0) >= 24)
+        if (TargetDepthAfterRemoval(Root, 0) >= MaximumDepth)
             return false;
 
         Root = Remove(Root, sourceId);

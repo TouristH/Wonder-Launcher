@@ -40,13 +40,13 @@ internal sealed partial class AccountManagerWindow
                 card = new AccountCard(() => { _viewId = id; Navigate("details"); });
                 _accountCards.Add(id, card);
             }
-            card.Update(account, instance, alternatives, _textureDownload, account.Id == _service.SelectedAccount?.Id,
+            card.Update(account, instance, alternatives, _textureDownload, AccountAvatarLoader.For(_service), account.Id == _service.SelectedAccount?.Id,
                 account.Id == _viewId && _mode == "details", account.ServerUrl is { } url ? ServerName(url) : null);
             children.Add(card.Button);
         }
         if (children.Count == 0) children.Add(PageStyles.Hint(_service.IsReadBlocked ? _service.IsBusy ? "正在读取账户库…" : "账户库暂不可用。" : profiles.Length == 0 ? "还没有账户，先添加一个吧。" : "没有匹配的账户。"));
         if (_service.IsReadBlocked && !_service.IsBusy)
-            children.Add(Button("重新读取账户库", "重新读取账户库", async () => await Run(_service.ReloadAsync)));
+            children.Add(PageStyles.Button("重新读取账户库", "重新读取账户库", () => UiOperation.Start(async () => await Run(_service.ReloadAsync), () => _closed)));
         foreach (var child in _accounts.Children.Where(x => !children.Contains(x)).ToArray()) _accounts.Children.Remove(child);
         for (var i = 0; i < children.Count; i++)
         {
@@ -59,28 +59,31 @@ internal sealed partial class AccountManagerWindow
     {
         public Button Button { get; }
         private readonly Grid _content = new() { ColumnDefinitions = new ColumnDefinitions("40,12,*") };
-        private readonly TextBlock _name = new() { FontWeight = FontWeight.SemiBold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly TextBlock _name = PageStyles.SectionTitle("");
         private readonly TextBlock _kind = PageStyles.Hint("");
         private readonly TextBlock _server = PageStyles.Hint("");
         private readonly Border _surface;
         private AccountSkinPreview? _avatar;
         private string? _avatarKey;
+        private string? _avatarRetentionKey;
 
         public AccountCard(Action select)
         {
             var labels = new StackPanel { Spacing = 6 };
             labels.Children.Add(_name); labels.Children.Add(_kind); labels.Children.Add(_server);
+            _name.TextWrapping = TextWrapping.NoWrap; _name.TextTrimming = TextTrimming.CharacterEllipsis;
             _server.MaxLines = 1; _server.TextTrimming = TextTrimming.CharacterEllipsis;
             Grid.SetColumn(labels, 2); _content.Children.Add(labels);
-            _surface = PageStyles.Card(_content, new Thickness(12));
-            Button = AccountManagerWindow.Button("", "", select);
+            _surface = PageStyles.Card(_content, new Thickness(11));
+            Button = PageStyles.Button("", "", select);
             Button.Content = _surface; Button.HorizontalAlignment = HorizontalAlignment.Stretch;
             Button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             Button.Padding = new Thickness(0); Button.BorderThickness = new Thickness(0); Button.Background = Palette.Surface;
+            Button.Margin = new Thickness(0);
         }
 
         public void Update(AccountProfile account, GameInstance? instance, IReadOnlyList<GameInstance>? alternatives, Func<string, CancellationToken, Task<byte[]>>? download,
-            bool current, bool viewed, string? serverName)
+            AccountAvatarLoader.Cache cache, bool current, bool viewed, string? serverName)
         {
             _name.Text = account.Username;
             _kind.Text = AccountService.KindLabel(account.Kind) + (current ? " · 当前使用" : "");
@@ -88,14 +91,19 @@ internal sealed partial class AccountManagerWindow
             AutomationProperties.SetName(Button, "查看账户 " + account.Username);
             _surface.Background = viewed ? Palette.Active : Palette.Surface;
             _surface.BorderBrush = viewed ? Palette.Accent : Palette.Line;
+            _surface.BorderThickness = new Thickness(viewed ? 2 : 1);
             var key = AccountAvatarLoader.Key(account, instance, alternatives);
             if (_avatarKey == key) return;
             _avatarKey = key;
+            var retentionKey = AccountAvatarLoader.RetentionKey(account);
+            var retained = _avatarRetentionKey == retentionKey ? _avatar?.Avatar : null;
+            _avatarRetentionKey = retentionKey;
             if (_avatar is not null) { _avatar.Dispose(); _content.Children.Remove(_avatar); }
             var avatar = new AccountSkinPreview(download) { Width = 40, Height = 40, HeadOnly = true, VerticalAlignment = VerticalAlignment.Center };
+            if (retained is not null) avatar.RestoreAvatar(retained);
             _avatar = avatar; _content.Children.Insert(0, avatar);
             avatar.LoadedTexture += () => ToolTip.SetTip(avatar, avatar.Description);
-            UiOperation.Start(() => AccountAvatarLoader.LoadAsync(avatar, account, instance, alternatives));
+            UiOperation.Start(() => AccountAvatarLoader.LoadAsync(avatar, account, instance, alternatives, cache));
         }
 
         public void Dispose() => _avatar?.Dispose();

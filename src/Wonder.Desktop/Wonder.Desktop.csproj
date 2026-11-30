@@ -8,20 +8,23 @@
     <AssemblyName>Wonder.Desktop</AssemblyName>
     <RootNamespace>Wonder.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Brand/wonder.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Wonder.Desktop.Tests" />
     <AvaloniaResource Include="Assets/InstanceIcons/*.png" />
+    <AvaloniaResource Include="Assets/Brand/*.png" />
+    <AvaloniaResource Include="Assets/Brand/*.svg" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
     <ProjectReference Include="../Wonder.Workspace/Wonder.Workspace.csproj" />
-    <ProjectReference Include="../Wonder.Extensibility.Contracts/Wonder.Extensibility.Contracts.csproj" />
     <ProjectReference Include="../Wonder.Application/Wonder.Application.csproj" />
     <ProjectReference Include="../Wonder.Infrastructure/Wonder.Infrastructure.csproj" />
   </ItemGroup>
-  <Target Name="ExcludePackageDebugSymbols" AfterTargets="ComputeFilesToPublish">
+  <Target Name="ExcludeDependencyDevelopmentFiles" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
   <Target Name="ExternalizeThirdPartyDependencies" BeforeTargets="_ComputeFilesToBundle"

@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         FontFamily = new FontFamily(OperatingSystem.IsLinux()
             ? "Noto Sans CJK SC,Noto Sans CJK TC,WenQuanYi Micro Hei,DejaVu Sans,sans-serif"
             : "Microsoft YaHei UI,Microsoft YaHei,Segoe UI,sans-serif");
+        WonderMark.ApplyIcon(this);
         _workspacePath = workspacePath ?? LauncherDataPaths.WorkspacePath;
         _store = new WorkspaceStore(_workspacePath);
         _settingsPath = settingsPath ?? (workspacePath is null ? LauncherDataPaths.SettingsPath : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_workspacePath))!, "settings.json"));
@@ -56,7 +57,6 @@ public sealed partial class MainWindow : Window
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_workspacePath))!);
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_settingsPath))!);
-            if (workspacePath is null) System.IO.Directory.CreateDirectory(LauncherDataPaths.PluginsDirectory);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -79,16 +79,19 @@ public sealed partial class MainWindow : Window
         _accounts = new AccountService(accountStore, new MicrosoftAuthenticator(), new YggdrasilAuthenticator(),
             new AuthenticationServerDirectory(), new AuthenticationAdapterProvider(System.IO.Path.Combine(dataDirectory, "cache", "authentication")), loadImmediately: false);
         Opened += (_, _) => UiOperation.Start(_accounts.ReloadAsync, () => _workspaceStorageClosed);
+        var gameFileOperations = new GameFileOperationCoordinator();
         _instances = new InstanceService(new InstanceStore(System.IO.Path.Combine(dataDirectory, "instances.json")), new InstanceDiscovery(),
             new LocalGameLauncher(launcherVersion: LauncherBuildInfo.Version), System.IO.Path.Combine(dataDirectory, "cache"),
-            new InstanceFileOperations(), _accounts, offerCrashReport: report => LaunchCrashWindow.OfferAsync(this, report), loadImmediately: false);
+            new InstanceFileOperations(), _accounts, offerCrashReport: report => LaunchCrashWindow.OfferAsync(this, report), loadImmediately: false,
+            fileCoordinator: gameFileOperations);
         Opened += (_, _) => UiOperation.Start(async () =>
         {
             await _instances.ReloadAsync();
             if (IsVisible && !_waitingToClose && !_workspaceStorageClosed) await _instances.ReadRegisteredDirectoriesAsync();
         }, () => _workspaceStorageClosed);
         _downloadEngine = new DownloadEngine();
-        _downloads = new DownloadService(new MinecraftDownloadCatalog(_downloadEngine, GetCurseForgeApiKey), System.IO.Path.Combine(dataDirectory, "downloads.json"), ImportDownloadedInstanceAsync);
+        _downloads = new DownloadService(new MinecraftDownloadCatalog(_downloadEngine, GetCurseForgeApiKey), System.IO.Path.Combine(dataDirectory, "downloads.json"),
+            ImportDownloadedInstanceAsync, gameFileOperations);
         var registry = BuiltInComponents.CreateRegistry(() => _workspace!.OpenSettings(), dataDirectory);
         GameComponents.Register(registry, _instances, OpenInstanceManager, _accounts);
         AccountComponents.Register(registry, _accounts, OpenAccountManager, _instances);
@@ -107,15 +110,20 @@ public sealed partial class MainWindow : Window
                 _workspace.SetRuntimeVisible(IsVisible && WindowState != WindowState.Minimized);
         };
 
-        var layout = new Grid { RowDefinitions = new RowDefinitions("64,*") };
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Background = Palette.Header };
-        var brand = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(22, 10), HorizontalContentAlignment = HorizontalAlignment.Left };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("47,*"), Background = WonderMaterials.DesktopBackdrop };
+        var backdropArt = new Border { Background = WonderMaterials.DiffusedLight, IsHitTestVisible = false };
+        Grid.SetRow(backdropArt, 1);
+        layout.Children.Add(backdropArt);
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Background = WonderMaterials.MatteMetal };
+        var brand = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(22, 3), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
         var brandContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        var logo = new Polygon { Points = new Points { new(0, 0), new(8, 5), new(16, 0), new(12, 22), new(4, 22) }, Fill = Palette.Accent, Width = 18, Height = 24, VerticalAlignment = VerticalAlignment.Center };
-        var brandText = new StackPanel { Spacing = 1 };
-        brandText.Children.Add(new TextBlock { Text = "W O N D E R  ⌄", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text });
-        brandText.Children.Add(new TextBlock { Text = "奇想我的世界启动器", FontSize = 10, Foreground = Palette.Muted });
-        brandContent.Children.Add(logo);
+        brandContent.Children.Add(WonderMark.Create(30));
+        var brandText = new StackPanel { Spacing = 2 };
+        var wordmark = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        wordmark.Children.Add(new TextBlock { Text = "WONDER", FontFamily = new FontFamily("Bahnschrift,Segoe UI,sans-serif"), FontSize = 15, FontWeight = FontWeight.SemiBold, LetterSpacing = 1, Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center });
+        wordmark.Children.Add(new TextBlock { Text = "⌄", FontSize = 13, Foreground = Palette.Muted, VerticalAlignment = VerticalAlignment.Center });
+        brandText.Children.Add(wordmark);
+        brandText.Children.Add(new TextBlock { Text = "奇想启动器", FontSize = 11, Foreground = Palette.Muted });
         brandContent.Children.Add(brandText);
         brand.Content = brandContent;
         ToolTip.SetTip(brand, "工作区菜单 · 添加功能区与组件");
@@ -141,27 +149,66 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(_saveStatus, "点击查看操作说明或存储状态");
         Grid.SetColumn(_saveStatus, 2);
         top.Children.Add(_saveStatus);
-        var windowButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        windowButtons.Children.Add(WindowButton("—", "最小化", () => WindowState = WindowState.Minimized));
-        windowButtons.Children.Add(WindowButton("□", "最大化 / 还原", ToggleMaximize));
-        windowButtons.Children.Add(WindowButton("×", "关闭", Close));
+        var windowButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Stretch };
+        windowButtons.Children.Add(WindowButton("最小化", () => WindowState = WindowState.Minimized, WindowGlyph.Glyph.Minimize).Button);
+        var maximizeButton = WindowButton("最大化 / 还原", ToggleMaximize, WindowGlyph.Glyph.Maximize);
+        windowButtons.Children.Add(maximizeButton.Button);
+        windowButtons.Children.Add(WindowButton("关闭", Close, WindowGlyph.Glyph.Close, danger: true).Button);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+                maximizeButton.Glyph.Kind = WindowState == WindowState.Maximized ? WindowGlyph.Glyph.Restore : WindowGlyph.Glyph.Maximize;
+        };
         Grid.SetColumn(windowButtons, 3);
         top.Children.Add(windowButtons);
-        layout.Children.Add(new Border { BorderBrush = Palette.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = top });
+        layout.Children.Add(new Border { BorderBrush = WonderMaterials.GlassRim, BorderThickness = new Thickness(0, 0, 0, 1), Child = top });
         Grid.SetRow(_workspace, 1);
         layout.Children.Add(_workspace);
         Content = new Border { BorderBrush = Palette.Line, BorderThickness = new Thickness(1), Child = layout };
         InitializeSettings();
         UpdateStorageStatus();
+        Opened += PlayDesktopEntrance;
     }
 
-    private Button WindowButton(string glyph, string tip, Action action)
+    /// <summary>
+    /// A window control built from a stroked vector glyph rather than a text character, so it is
+    /// optically centred in its box and scales with the surface instead of depending on font metrics.
+    /// </summary>
+    private (Button Button, WindowGlyph Glyph) WindowButton(string tip, Action action, WindowGlyph.Glyph kind, bool danger = false)
     {
-        var button = new Button { Content = glyph, Width = 44, Height = 42, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Palette.Muted, FontSize = 18 };
+        // A custom-rendered Control measures to zero unless it is given a size, so the glyph would
+        // never reach Render; the box also sets the scale the glyph proportions itself against.
+        var glyph = new WindowGlyph(kind) { IsHitTestVisible = false, Width = 46, Height = 46, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var surface = new Border
+        {
+            Background = Brushes.Transparent,
+            CornerRadius = new CornerRadius(8),
+            Transitions = PageStyles.HoverTransitions(),
+            Child = glyph,
+        };
+        var button = new Button
+        {
+            Content = surface,
+            Width = 46,
+            Height = 46,
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+        };
         ToolTip.SetTip(button, tip);
         Avalonia.Automation.AutomationProperties.SetName(button, tip);
         button.Click += (_, _) => action();
-        return button;
+        button.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsPointerOverProperty && e.Property != Button.IsPressedProperty) return;
+            var active = button.IsPointerOver || button.IsPressed;
+            surface.Background = button.IsPressed ? Palette.Pressed : active ? Palette.Hover : Brushes.Transparent;
+            glyph.Stroke = active ? (danger ? Palette.Error : Palette.Text) : Palette.Muted;
+            glyph.InvalidateVisual();
+        };
+        return (button, glyph);
     }
 
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -197,7 +244,12 @@ public sealed partial class MainWindow : Window
             _instanceManager.Activate(); return;
         }
         _instanceManager = new InstanceManagerWindow(_instances, initialLayout: _settings.InstanceLayout,
-            layoutChanged: layout => ChangeSettings(_settings with { InstanceLayout = layout })) { FontFamily = FontFamily };
+            layoutChanged: layout => ChangeSettings(_settings with { InstanceLayout = layout }),
+            browseResources: (instance, kind) =>
+            {
+                OpenDownloadCenter();
+                _downloadCenter?.BrowseInstanceResources(instance, kind);
+            }) { FontFamily = FontFamily };
         _instanceManager.Closed += (_, _) => _instanceManager = null;
         _instanceManager.Show(this);
     }
@@ -238,7 +290,7 @@ public sealed partial class MainWindow : Window
             "组件：短按按钮操作，长按后可在本区或跨功能区移动。\n" +
             "定位：右键“拖动工作区中心”，拖动画布平移原点与组件；十字轴显示原点，离屏箭头提示方向。Esc 退出，右键可重置中心或整理组件。\n" +
             "组件大小：个性化设置统一缩放桌面组件（50%–200%），组件中心位置不变。\n" +
-            "网格：在个性化设置中开启组件网格对齐，以功能区原点划分 20 DIP 方格，拖放时对齐边缘。\n" +
+            "网格：个性化设置开启组件网格对齐，以功能区原点划分 20 DIP 方格，拖放对齐边缘。\n" +
             "取消：按 Esc 或切换窗口；移动组件/换区时在工作区外松开也会取消。\n\n" +
             "提示：鼠标按住或跨窗口拖放时，悬浮提示暂停显示；操作提示继续保留。\n\n" +
             "组件库：独立窗口，可直接操作应用；拖到功能区创建快捷方式，所有入口共享状态，移除快捷方式不会删除应用。\n" +
@@ -257,6 +309,7 @@ public sealed partial class MainWindow : Window
     private async Task ShowMessage(string title, string message, Action? retry = null, string retryLabel = "重试保存", Action? forceClose = null)
     {
         var dialog = new Window { Title = title, Width = 570, Height = 470, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Palette.Background, Foreground = Palette.Text, FontFamily = FontFamily };
+        WonderMark.ApplyIcon(dialog);
         var stack = new StackPanel { Margin = new Thickness(28), Spacing = 18 };
         stack.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeight.SemiBold });
         stack.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 23, Foreground = Palette.Muted });

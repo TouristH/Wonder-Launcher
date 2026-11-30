@@ -138,6 +138,7 @@ public sealed class WorkspaceStore
             Area = node.Area is null ? null : new Area
             {
                 Id = node.Area.Id, Title = node.Area.Title,
+                AdditionalData = node.Area.AdditionalData?.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal),
                 SidebarEdge = node.Area.SidebarEdge, SidebarExtent = node.Area.SidebarExtent,
                 CenterX = node.Area.CenterX, CenterY = node.Area.CenterY,
                 Components = node.Area.Components.Select(item => new ComponentItem
@@ -193,7 +194,7 @@ public sealed class WorkspaceStore
 
         void Visit(LayoutNode node, int depth)
         {
-            if (depth > 24)
+            if (depth > WorkspaceDocument.MaximumDepth)
                 throw Invalid("分区嵌套超过 24 层限制。");
             Identity(node.Id);
             if (!Enum.IsDefined(node.Axis) || !double.IsFinite(node.Ratio) || node.Ratio < 0 || node.Ratio > 1)
@@ -208,7 +209,7 @@ public sealed class WorkspaceStore
                 return;
             }
 
-            if (node.First is not null || node.Second is not null || ++areaCount > 128)
+            if (node.First is not null || node.Second is not null || ++areaCount > WorkspaceDocument.MaximumAreas)
                 throw Invalid("叶区域包含子分区或区域数量超过 128。");
             var area = node.Area;
             Identity(area.Id);
@@ -217,7 +218,7 @@ public sealed class WorkspaceStore
                 throw Invalid("工作区中心坐标无效。");
             if (!Enum.IsDefined(area.SidebarEdge) || !double.IsFinite(area.SidebarExtent) || area.SidebarExtent is < 80 or > 1_000_000)
                 throw Invalid("侧边栏方向或展开尺寸无效。");
-            if (area.Title is null || area.Title.Length > 120 || area.Components is null || area.Components.Count > 64)
+            if (area.Title is null || area.Title.Length > WorkspaceDocument.MaximumAreaTitleLength || area.Components is null || area.Components.Count > 64)
                 throw Invalid("区域标题或组件列表无效。");
             foreach (var component in area.Components)
             {

@@ -19,5 +19,4 @@ internal static class LauncherDataPaths
     }
     internal static string WorkspacePath => Path.Combine(RootDirectory, "workspace.json");
     internal static string SettingsPath => Path.Combine(RootDirectory, "settings.json");
-    internal static string PluginsDirectory => Path.Combine(RootDirectory, "plugins");
 }

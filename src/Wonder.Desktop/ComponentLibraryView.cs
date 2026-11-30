@@ -16,7 +16,7 @@ namespace Wonder.Desktop;
 internal sealed class ComponentLibraryView : Border
 {
     private readonly WorkspaceView _workspace;
-    private readonly ComponentItem[] _items;
+    private ComponentItem[] _items;
     private readonly TextBox _search;
     private readonly WrapPanel _cards;
     private readonly TextBlock _status;
@@ -29,6 +29,13 @@ internal sealed class ComponentLibraryView : Border
     private sealed record CapturedDrag(Control Source, IPointer Pointer, ComponentItem Application, Vector GrabOffset,
         ComponentView? Component, FloatingComponentPreview? Preview, IDisposable Suppression);
 
+    internal void RefreshItems(ComponentItem[] items)
+    {
+        if (_capturedDrag is not null) FinishCapturedDrag(false);
+        _items = items;
+        RefreshCards();
+    }
+
     public ComponentLibraryView(WorkspaceView workspace, ComponentItem[] items, Action close)
     {
         _workspace = workspace;
@@ -38,7 +45,7 @@ internal sealed class ComponentLibraryView : Border
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 24) };
         var headings = new StackPanel { Spacing = 8 };
-        headings.Children.Add(new TextBlock { Text = "组件库", FontSize = 28, FontWeight = FontWeight.SemiBold });
+        headings.Children.Add(PageStyles.PageTitle("组件库"));
         headings.Children.Add(new TextBlock { Text = "在这里直接使用，也可拖到功能区。", Foreground = Palette.Muted, FontSize = 13, TextWrapping = TextWrapping.Wrap });
         header.Children.Add(headings);
         var back = new Button { Content = "收起组件库", VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(12, 10) };
@@ -142,7 +149,8 @@ internal sealed class ComponentLibraryView : Border
         var query = _search.Text?.Trim() ?? "";
         foreach (var item in _items)
         {
-            var entry = _workspace.Components.GetDefinition(item);
+            if (_workspace.Components.Registry.Find(item.DefinitionId) is not { } registration) continue;
+            var entry = registration.Definition;
             if (!entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !entry.Description.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
@@ -158,7 +166,7 @@ internal sealed class ComponentLibraryView : Border
             _views.Add(preview);
             ToolTip.SetTip(preview, "点击使用 · 拖动到功能区创建快捷方式");
             WireDrag(preview, item, entry.Title, preview);
-            var handle = new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 4, 0, 8), Cursor = new Cursor(StandardCursorType.Hand), Child = new TextBlock { Text = "⠿  " + entry.Title + "  ↗", FontSize = 17, FontWeight = FontWeight.SemiBold } };
+            var handle = new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 4, 0, 8), Cursor = new Cursor(StandardCursorType.Hand), Child = PageStyles.SectionTitle("⠿  " + entry.Title + "  ↗") };
             AutomationProperties.SetName(handle, "拖动" + entry.Title);
             ToolTip.SetTip(handle, "拖到功能区创建快捷方式");
             WireDrag(handle, item, entry.Title);
@@ -166,7 +174,7 @@ internal sealed class ComponentLibraryView : Border
             var previewHeight = entry.Id is ComponentIds.Instances or ComponentIds.Accounts or ComponentIds.Downloads ? preview.Height : Math.Max(184, preview.Height);
             card.Children.Add(new Border { Height = previewHeight, Child = preview });
             card.Children.Add(new TextBlock { Text = entry.Description, Foreground = Palette.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, MinHeight = 38 });
-            _cards.Children.Add(new Border { Width = 292, Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Margin = new Thickness(0, 0, 16, 16), Child = card });
+            _cards.Children.Add(new Border { Width = 292, Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = PageStyles.CardRadius, Margin = new Thickness(0, 0, 16, 16), Child = card });
         }
         if (_cards.Children.Count == 0)
             _cards.Children.Add(new TextBlock { Text = "没有找到匹配组件。", Foreground = Palette.Muted, Margin = new Thickness(6, 24) });

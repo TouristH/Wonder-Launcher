@@ -2,15 +2,16 @@
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Wonder.Desktop.Components;
-using Wonder.Extensibility.Contracts;
 using Wonder.Workspace;
 
 namespace Wonder.Desktop;
@@ -43,7 +44,7 @@ internal sealed class ComponentView : Viewbox, IDisposable
     internal static Size GetFootprint(ComponentDefinition definition, double scale, bool sidebarButton)
     {
         if (sidebarButton) return new Size(120 * scale, 40 * scale);
-        return new Size(definition.Width, definition.Height) * scale;
+        return new Size(definition.Width * scale, definition.Height * scale);
     }
 
     public void SetAreaPresentation(bool sidebar)
@@ -99,8 +100,10 @@ internal sealed class ComponentView : Viewbox, IDisposable
         };
     }
 
-    private void UpdateVisibility() =>
-        _session?.SetVisible(_attached && _runtimeVisible && _inViewport && _visibilityAncestors.All(ancestor => ancestor.IsVisible));
+    internal bool IsInVisibleViewport => _attached && _runtimeVisible && _inViewport &&
+        _visibilityAncestors.All(ancestor => ancestor.IsVisible);
+
+    private void UpdateVisibility() => _session?.SetVisible(IsInVisibleViewport);
 
     private void AncestorVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
@@ -235,7 +238,7 @@ internal sealed class ComponentView : Viewbox, IDisposable
             Content = title, FontSize = 11, Padding = new Thickness(10, 3),
             HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = Palette.Active, Foreground = Palette.Text, BorderBrush = Palette.Accent,
+            Background = Palette.Active, Foreground = Palette.Text, BorderBrush = Palette.Line,
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), IsEnabled = !_preview
         };
         AutomationProperties.SetName(button, "打开" + title);
@@ -246,7 +249,7 @@ internal sealed class ComponentView : Viewbox, IDisposable
             else if (entry.ActionId is not null) context.Invoke(entry.ActionId);
             else OpenDetails();
         };
-        return new ComponentContent(button, select: selected => button.BorderBrush = selected ? Palette.Emphasis : Palette.Accent);
+        return new ComponentContent(button, select: selected => button.BorderBrush = selected ? Palette.Emphasis : Palette.Line);
     }
 
     private void OpenDetails()
@@ -261,6 +264,7 @@ internal sealed class ComponentView : Viewbox, IDisposable
             MinWidth = _definition.Width + 32, MinHeight = _definition.Height + 32,
             Background = Palette.Background, Content = new Border { Padding = new Thickness(16), Child = component }
         };
+        WonderMark.ApplyIcon(details);
         if (owner is not null) details.FontFamily = owner.FontFamily;
         details.Closed += (_, _) => { component.Dispose(); _detailsWindow = null; };
         _detailsWindow = details;

@@ -96,7 +96,7 @@ public sealed partial class MainWindow
 
     private void ApplyPalette()
     {
-        Palette.Apply(ActualThemeVariant == ThemeVariant.Light, _settings.Accent);
+        Palette.Apply(ActualThemeVariant == ThemeVariant.Light, _settings.Accent, _settings.InterfaceStyle);
         if (Avalonia.Application.Current is not { } application) return;
         foreach (var theme in application.Styles.OfType<FluentTheme>())
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         // The window asks for confirmation before replacing an unreadable file.
         // From this point Retry means retry the confirmed write, not reload the bad file.
         _settingsLoadFailed = false;
-        _settings = new LauncherSettings();
+        _settings = new LauncherSettings { LastStartupLogoDate = _settings.LastStartupLogoDate };
         ApplySettings();
         _settingsWindow?.SetValues(_settings);
         SaveSettings();

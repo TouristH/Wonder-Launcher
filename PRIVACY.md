@@ -1,69 +1,92 @@
 # 隐私说明 / Privacy statement
 
-适用版本：Wonder Launcher 0.7.2。更新日期：2026-11-11。维护者：[TouristH](https://github.com/TouristH)，联系邮箱：[radiafidw@gmail.com](mailto:radiafidw@gmail.com)。
+适用于 Wonder Launcher 0.8.0，更新于 2026-11-30。维护者为 TouristH。关于个人数据或凭据的问题，请通过邮件联系。[维护者](https://github.com/TouristH) · [radiafidw@gmail.com](mailto:radiafidw@gmail.com)
 
-## 当前实现
+Wonder 将设置、工作区与账户库保存在本机。项目没有自建云账户、同步服务或遥测上传。登录、下载游戏与资源、查看角色外观时，Wonder 会访问相应服务。下文说明接收方与所发送的内容。
 
-Wonder 将设置与工作区保存在应用旁的 `WonderData/`：Windows/Linux 位于可执行程序旁，macOS 位于 `Wonder Launcher.app` 同级，不写入 `.app` 内部。三端共用设置与工作区格式。没有项目自建云服务、账号同步或遥测上传功能。用户主动登录时会连接所选认证服务。
+## 本机保存什么
 
-| 本地数据 | 用途 |
+Windows 和 Linux 的 `WonderData/` 位于可执行文件旁，macOS 的位于 `Wonder Launcher.app` 同级。三个平台共用设置与工作区格式。
+
+| 文件或位置 | 内容和用途 |
 | --- | --- |
-| `settings.json` | 主题、个性化和交互参数 |
-| `downloads.json` | 下载任务、资源元数据、安装目标与恢复状态；不含账户凭据 |
-| 实例目录内 `.minecraft/wonder.instance.json` | Wonder 创建署名、实例身份与启动参数，随实例保存，不含账户令牌；实例内部路径使用相对位置 |
-| `workspace.json` | 功能区、组件快捷方式、便笺等应用状态 |
-| `instances.json` | 用户主动登记的游戏路径、启动设置、所选实例及离线用户名 |
-| `accounts.dat` | Windows 当前用户 DPAPI 加密的账户库，包括账户资料、所选身份、刷新/游戏令牌、公开 Client ID、皮肤 URL/模型和自有披风资料、最近验证时间、保存的认证服务器及第三方适配器路径/哈希 |
-| `accounts.linux.dat` | Linux 使用 AES-GCM 加密的同类账户资料；随机密钥保存在桌面 Secret Service 密钥环，文件内仅含密文和解密所需的非秘密标识、随机数及验证标签 |
-| `accounts.macos.dat` | macOS 使用同一 AES-GCM 库格式的账户资料；随机密钥通过系统 Security.framework API 存入当前用户钥匙串，不以命令行参数或明文文件传递 |
-| 缓存与运行日志 | 本地启动所需临时内容与诊断；日志可能含用户名、路径和游戏输出 |
-| `logs/` | 本地轮转的启动器异常诊断，记录异常类型、错误码和调用方法，省略异常原文和源文件路径 |
-| `CrashReports/` | 经用户确认保存的本地 ZIP，汇总启动与游戏诊断日志、崩溃报告和运行信息 |
+| `settings.json`、`workspace.json` | 主题、个性化、交互设置，以及功能区、组件快捷方式、便笺等工作区状态。 |
+| `instances.json` | 用户登记的游戏路径、启动参数、所选实例及离线用户名。 |
+| 实例内的 `.minecraft/wonder.instance.json` | Wonder 创建署名、实例身份和启动参数。实例内部路径使用相对位置，文件不含账户令牌。 |
+| `downloads.json` | 下载任务、资源元数据、安装目标和恢复状态，不含账户凭据。Java、游戏文件、资源及未完成的下载片段保存在所选安装或下载目录附近。 |
+| `accounts.dat`（Windows）、`accounts.linux.dat`（Linux）、`accounts.macos.dat`（macOS） | 加密账户库，包括账户资料、所选身份、刷新令牌与游戏令牌、公开 Client ID、皮肤 URL 和模型、自有披风、最近验证时间、认证服务器及第三方适配器路径与哈希。 |
+| 缓存、运行日志与 `logs/` | 启动临时内容和本地诊断。游戏输出可能包含用户名、路径等信息。启动器自己的轮转异常日志记录异常类型、错误码及调用方法，省略异常原文和源文件路径。 |
+| `CrashReports/` | 经你确认保存的本地 ZIP，可能包含启动及游戏日志、崩溃报告和运行信息。 |
 
-用户主动选择游戏目录后，程序读取与实例发现和启动相关的版本元数据、库和已有启动设置。官方 profile 的账号字段不作为登录凭据导入；其他启动器的账号令牌也不在适配范围内。程序不递归扫描整个磁盘寻找个人信息。
-
-实例/目录删除须输入 `sure`，使用系统回收站；目录设置可执行实际同盘移动或改名。操作前应核对界面显示的目标范围，具体行为见[实例管理说明](Guides/22-instance-selection-and-directory-actions.md)。
-
-启动后的 Java 游戏进程、用户安装的模组和所连接的服务器可能独立访问网络、处理账号或产生游戏日志；这些行为不由本声明代表。程序默认不上传本地设置或日志。向 Issues 或邮箱发送诊断信息属于用户主动分享，应先移除令牌、私人路径、存档与个人信息。
-
-启动和运行期间，Wonder 会过滤启动记录中的当前游戏访问令牌，将记录写入系统临时目录，并在本次启动流程结束后移除临时文件。保存崩溃诊断包需确认。ZIP 仅保存在本地，打包时会过滤诊断文本中的当前游戏访问令牌。游戏或模组记录的用户名、路径、服务器地址及其他敏感信息仍可能出现在包内。诊断包可以从 `WonderData/CrashReports/` 单独删除。
+选择游戏目录后，Wonder 在指定位置读取实例发现和启动所需的版本元数据、库及已有启动设置。它不会为此扫描整个磁盘，也不会将官方 profile 的账号字段或其他启动器的令牌导入为凭据。目录设置可实际移动同盘目录或改名。回收实例或目录前，请核对显示范围并输入 `sure`。[实例与目录操作](Guides/22-instance-selection-and-directory-actions.md)
 
 ## 登录与凭据
 
-用户打开下载列表、搜索资源或创建安装任务时，启动器访问 Mojang/Microsoft、BMCLAPI、Fabric、Quilt、Forge、NeoForge、OptiFine、Modrinth、CurseForge 及元数据指定的 HTTPS 文件地址。项目图标从对应平台 CDN 加载并缓存在内存中。这些下载服务可收到来源 IP、搜索词和所请求的版本，下载请求不携带 Wonder 账户令牌。镜像选择、默认资源平台和并发参数保存在本地设置。Java、游戏、资源和未完成片段保存在用户选定的安装或下载目录附近。
+### 微软账户
 
-CurseForge 入口暂时隐藏。继续旧的 CurseForge 任务时，所需的 API 密钥仅随请求发送到 `api.curseforge.com`。环境变量提供的密钥由用户管理。下载和图标请求不携带该密钥，下载任务记录也不保存该密钥。
+点击登录后，Wonder 打开微软官方设备码页面。设备码使用启动器内置的公开 Wonder Client ID，请求 Xbox 登录和离线刷新权限。密码与多因素验证由微软网页接收。设备码仅显示在当前窗口，点击“复制设备码”后才进入系统剪贴板，布局和日志不会记录它。取消或关闭账户窗口会结束当前等待。
 
-微软登录使用设备码授权，权限为 Xbox 登录和离线刷新，使用启动器内置的公开 Wonder Client ID，玩家无需填写。密码与多因素验证仅在微软官方网页填写。Wonder 向 Microsoft、Xbox、Minecraft Services 交换本次用户会话并查询 entitlement/角色，不向第三方服务器发送微软令牌。用户点击登录后会打开微软官方页面；设备码只在当前窗口显示，不写入布局或日志，点击“复制设备码”时才写入系统剪贴板。登录可取消，关闭账户窗口取消正在等待的登录。
+Wonder 向 Microsoft、Xbox 和 Minecraft Services 交换当前用户的会话，查询游戏所有权和角色。微软令牌只用于对应官方服务。启动在线实例前会刷新所选身份，刷新失败时停止。离线账户无需网络认证，创建离线身份不会验证游戏所有权。
 
-Yggdrasil 服务器发现会向用户填写的 HTTPS 地址发送不带凭据的元数据请求，可能根据 HTTPS 重定向或服务器声明找到实际 API 地址。界面会显示最终地址，由用户确认并保存；发现阶段不发送密码或账户令牌。登录只向所选服务器的实际 HTTPS API 根地址发送该服务自己的账号和密码，禁止自动跟随带凭据请求的 HTTP 重定向。密码不写入账户库，发送请求前清空密码输入框，登录后的第三方令牌加密保存。请勿在此输入微软密码。离线账户无需网络认证，也不代表游戏所有权。
+### 第三方 Yggdrasil 账户
 
-显示正版角色外观时，Wonder 从 `textures.minecraft.net` 读取官方皮肤/披风纹理，请求不携带账户令牌；该服务仍会收到普通网络请求的来源 IP 等信息。选择皮肤文件只会先读取并预览本地 PNG，点击上传时才向固定的 Minecraft Services 外观接口提交图片和皮肤模型；恢复默认皮肤、应用或隐藏自有披风也由明确的按钮操作触发。外观请求使用经刷新验证的本人游戏会话，不向自定义服务器发送正版令牌。远端可能在请求超时前已接受修改，失败后应刷新资料核对。
+1. **发现服务器**。Wonder 向你填写的 HTTPS 地址发送公开元数据请求，按 HTTPS 重定向或服务器声明找到实际 API 地址。界面显示最终地址，供你确认和保存。这一步没有密码或令牌。
+2. **登录**。请使用该第三方服务自己的账号与密码。Wonder 在发送请求前清空密码框，凭据只发送至选定服务的实际 HTTPS API 根地址，带凭据的请求禁止自动跟随 HTTP 重定向。账户库加密保存第三方令牌，不保存密码。
+3. **刷新资料**。手动刷新时，该服务的 `validate` 接口接收自己的 access token 和 client token。仍有效时继续使用原令牌，只有服务器明确判定令牌无效才请求刷新。网络或服务错误不会触发令牌轮换。启动前仍会刷新所选会话。
 
-第三方登录和刷新后，会向已选择认证服务器的 session profile 接口查询所选 UUID 的公开皮肤与披风属性，该查询不发送密码或令牌。显示第三方外观时会访问其声明的 HTTPS 纹理域名，纹理请求不携带账户凭据、不跟随重定向；相关服务器仍可收到来源 IP 等普通网络信息。第三方纹理默认阻止私网、回环和其他受限网络目标；用户可在单个账户中明确允许可信 HTTPS 来源，许可不会从认证服务器或外观资料自动取得。该许可与纹理 URL/模型和当前披风资料一起保存在加密账户库，可逐项移除。第三方纹理直接连接，不经过系统 HTTP 代理，不发送 Cookie 或自动凭据；放行内网也仍执行系统 TLS 证书校验。解码图片仅在内存中显示于账户详情及原有账户组件头像，关闭控件时释放。工作区布局不保存这些账户信息。预览不会上传图片，也不向游戏注入皮肤。
+首次使用第三方账户启动游戏时，Wonder 从 `authlib-injector.yushi.moe` 下载固定的 authlib-injector 1.2.8。下载有大小限制，通过预置 SHA-256 校验后原子写入本地缓存，每次使用前继续核验。请求没有认证服务器密码或账户令牌，下载服务可见来源 IP 等请求信息。该 JAR 在第三方游戏进程中执行，微软正版启动使用自己的启动命令。[组件来源与独立许可](THIRD-PARTY-NOTICES.md)
 
-Windows 整个账户文件采用 DPAPI CurrentUser 加密。Linux/macOS 共用 AES-GCM 账户存储实现。Linux 的随机 256 位密钥通过 `secret-tool` 交给桌面 Secret Service 保存；密钥环条目标签为 `Wonder Launcher account vault`，关联信息为应用名、用途和随机账户库 ID，不包含游戏账户或用户名。macOS 使用原生 Security.framework API 将随机密钥保存为当前用户钥匙串中的通用密码项，服务名为 `org.wonderlauncher.account-vault`，账户字段为随机库 ID，系统可能请求解锁或授权访问。密钥不会写到程序目录、命令行参数或日志。
+### 本机如何保护账户库
 
-Linux/macOS 需要原用户的系统密钥服务；不可用、被拒绝或密钥缺失时账户操作失败，不回退为明文。三个平台的原子替换都只写密文；读取或解密失败时保留原文件并阻止覆盖。复制文件不会复制系统密钥，也不会自动迁移平台账户文件。
+| 平台 | 加密与系统密钥 |
+| --- | --- |
+| Windows | 整个账户文件由 DPAPI CurrentUser 加密，解密依赖原系统用户。 |
+| Linux | AES-GCM 的随机 256 位密钥由 `secret-tool` 交给桌面 Secret Service。条目标记为 `Wonder Launcher account vault`，属性包含应用名、用途和随机库 ID，没有游戏账户或用户名。 |
+| macOS | 使用相同的 AES-GCM 库格式，通过原生 Security.framework API 将随机密钥存入当前用户钥匙串的通用密码项。服务名为 `org.wonderlauncher.account-vault`，账户字段为随机库 ID。系统可能要求解锁或授权。 |
 
-上述保护依赖原系统用户及其系统保护服务，不能保证跨电脑解密，也不能防止同一用户权限下的恶意程序、管理员、内存转储或恶意游戏/模组读取运行中会话。游戏进程启动参数必须含 Minecraft access token；不将 Microsoft refresh token 传入游戏。Wonder 展示的输出会过滤当前游戏令牌的原值及 URL 编码值；未登记的其他秘密、自定义编码、外部游戏日志和崩溃报告不受此过滤保证。
+AES-GCM 账户文件保存密文、非秘密标识、随机数和验证标签。密钥留在系统密钥服务，不写入程序目录、命令行参数或日志。各平台均原子替换密文，读取或解密失败时保留原文件，阻止覆盖。Linux 或 macOS 密钥服务不可用、拒绝授权或缺失原密钥时，账户操作会停止。复制数据目录只会复制账户文件，跨系统或更换用户需重新登录。
 
-账户窗口内删除会移除本机账户及保存凭据，第三方同时尽力调用 invalidate；网络失败会提示服务器注销未确认。微软账户删除不等同于撤销云端应用授权，可在 [Microsoft 账户的应用权限](https://account.live.com/consent/Manage) 中另行撤销。删除不停止已经启动的游戏，不保证底层磁盘或备份的安全擦除。
+游戏进程需要 Minecraft access token，此令牌会通过启动参数传给游戏。Microsoft refresh token 留在启动器中。运行中会话可能被同用户权限程序、管理员、内存转储、游戏或模组读取。Wonder 展示的输出会过滤当前游戏令牌的原值及 URL 编码值，外部日志、其他秘密及自定义编码仍需使用者检查。
 
-第一次第三方启动会从 `authlib-injector.yushi.moe` 官方端点下载固定的 authlib-injector 1.2.8，限制文件大小并核对预置 SHA-256 后原子写入本地缓存；以后使用前继续核验。下载不携带认证服务器密码或账户令牌，下载服务仍可收到来源 IP 等普通请求信息。JAR 会在第三方游戏进程中执行，不加入微软正版启动命令；其独立许可与来源见[第三方声明](THIRD-PARTY-NOTICES.md)。
+## 角色皮肤与披风
 
-离线默认皮肤选项与对应 UUID 保存在加密账户库中。应用前提示 UUID 变化的影响。预览优先读取已登记游戏实例客户端 JAR 的默认纹理。本地缺少纹理时，账户详情会从 Mojang 固定的 Java 客户端地址请求包含默认皮肤的文件片段，校验后在内存中缓存。请求只包含公开文件地址和字节范围。第三方选肤按钮向默认浏览器交付保存的 HTTPS 网站地址，网站独立处理登录与上传。
+- **正版外观预览**。查看角色外观时，Wonder 从 `textures.minecraft.net` 读取官方皮肤或披风。请求没有账户令牌，服务仍能看到来源 IP 等信息。
+- **修改正版外观**。选择本地 PNG 只会打开预览。点击上传后，应用才把图片与皮肤模型发往固定的 Minecraft Services 外观接口。恢复默认皮肤、应用或隐藏自有披风也由相应按钮触发。修改使用经刷新验证的本人游戏会话。如果请求超时，请刷新资料核对，服务器可能已接受修改。
+- **第三方外观**。登录或刷新后，Wonder 使用所选 UUID 向认证服务器的公开 session profile 接口查询皮肤和披风属性。纹理从该服务声明的 HTTPS 域名获取。查询和纹理请求均不附账号密码或令牌，相关服务可见来源 IP。纹理请求直接连接，禁用重定向、系统 HTTP 代理、Cookie 和自动凭据，并执行系统 TLS 证书校验。
+- **局域网纹理来源**。默认阻止私网、回环及其他受限网络目标。如信任某个 HTTPS 来源，可在单个账户中明确允许，之后也能逐项移除。服务器及外观资料无法自行授予许可。许可、纹理 URL、模型和当前披风资料保存在加密账户库。解码图像只在账户详情和账户组件头像的内存中显示，控件关闭时释放。工作区布局不保存这些资料。预览不会上传图片或向游戏注入皮肤。
+- **离线皮肤**。默认皮肤选项及对应 UUID 保存在加密账户库。应用前会提示更换 UUID 的影响。预览优先读取已登记实例的客户端 JAR，若缺少纹理，则从 Mojang 固定的 Java 客户端地址请求所需文件片段。请求仅包含公开文件地址与字节范围，通过校验后在内存缓存。
+- **打开第三方选肤网站**。按钮把保存的 HTTPS 网站地址交给默认浏览器，登录与上传由该网站处理。
+
+## 下载游戏、资源与运行库
+
+**游戏和资源**。打开下载列表、搜索或创建安装任务时，Wonder 访问 Mojang/Microsoft、BMCLAPI、Fabric、Quilt、Forge、NeoForge、OptiFine、Modrinth、CurseForge 及元数据指定的 HTTPS 文件地址。项目图标来自相应平台 CDN，缓存在内存。服务可收到来源 IP、搜索词与请求的版本。下载请求不附 Wonder 账户令牌。镜像、默认平台和并发设置保存在本机。
+
+CurseForge 入口暂时隐藏。继续旧任务时，API 密钥只随 API 请求发送至 `api.curseforge.com`。通过环境变量提供的密钥由用户管理，下载、图标请求与任务记录中均不包含它。
+
+**轻量版运行库**。缺少 .NET 10 x64 且你同意安装时，引导访问 `builds.dotnet.microsoft.com` 下载固定的微软 .NET Runtime 10.0.15，核对官方 SHA-512 后安装到用户目录。请求中没有 Minecraft 账户令牌或 WonderData 内容，微软或 CDN 可收到来源 IP 与文件请求。已有兼容运行库时直接复用。安装使用普通用户权限，保留永久 PATH。[安装、重试及移除](Guides/37-lightweight-distribution.md)
+
+## 诊断与分享
+
+启动游戏时，Wonder 会过滤启动记录中的当前游戏访问令牌，记录暂存在系统临时目录，本次启动流程结束后移除。启动失败或游戏崩溃后，只有确认保存才会在本机生成诊断 ZIP。打包时会过滤诊断文本中的当前游戏令牌。
+
+游戏进程、模组和游戏服务器各自处理网络请求、账号及日志。诊断包仍可能包含它们记录的用户名、私人路径和服务器地址。向 Issues 或邮箱主动分享诊断前，请检查文件并移除令牌、存档和其他个人信息。项目没有日志自动上传功能。
 
 ## 数据移除
 
-关闭 Wonder 后，可自行备份并删除应用旁的 `WonderData/`（macOS 为 `.app` 同级）以移除其本地设置和登记。该操作不等于删除外部游戏目录，也不会代替在游戏服务中管理账号。删除 `WonderData/` 会丢失便笺和布局，请先备份。
-
-Linux/macOS 删除账户条目或 `WonderData/` 不会自动删除系统密钥服务中的账户库密钥。彻底弃用某个账户库及其备份后，可在桌面密码管理器中移除对应条目：Linux 标签为 `Wonder Launcher account vault`；macOS 可在“钥匙串访问”中查找服务 `org.wonderlauncher.account-vault`，按随机库 ID 区分。删除密钥后，原账户库和备份将无法解密。不要误删仍在使用的其他便携目录所对应的密钥。
+| 想移除什么 | 如何操作与影响 |
+| --- | --- |
+| 单份诊断包 | 在 `WonderData/CrashReports/` 中删除对应 ZIP。 |
+| 本机账户和保存的凭据 | 在账户窗口删除。已启动的游戏会继续运行。对第三方账户，Wonder 同时尝试调用 `invalidate`，网络失败时会提示服务器注销尚未确认。 |
+| 微软云端应用授权 | 在微软账户中另行撤销。删除本机账户只移除本地记录。[Microsoft 账户的应用权限](https://account.live.com/consent/Manage) |
+| 整个本地工作区 | 关闭 Wonder，先备份要保留的便笺、布局和其他数据，再删除应用旁的 `WonderData/`。外部游戏目录与在线服务账户需分别管理。本地删除不能安全擦除磁盘或其他备份。 |
+| Linux/macOS 账户库的系统密钥 | 移除账户或数据目录后，系统密钥条目仍存在。确认弃用该库及其所有备份，再在 Linux 密码管理器中查找 `Wonder Launcher account vault`，或在 macOS“钥匙串访问”查找 `org.wonderlauncher.account-vault`。按随机库 ID 核对条目，删除后原库及备份将无法解密。 |
 
 ## English summary
 
-Version 0.7.2 stores local settings and an account vault in WonderData beside the application; on macOS this folder is outside and beside the .app bundle. Windows uses CurrentUser DPAPI. Linux and macOS share an AES-GCM vault implementation with separate platform files. Linux keys are held by the desktop Secret Service via secret-tool; macOS keys are held by the current user Keychain via native Security.framework APIs. An unavailable or denied key store blocks account operations rather than allowing plaintext storage. Copying the data folder does not copy system keys. Removing the vault does not automatically remove its keyring or Keychain entry. Microsoft device-code authentication uses the built-in public application ID and sends no Microsoft password to Wonder. Yggdrasil discovery sends no credentials and requires confirmation of the actual HTTPS API address; login passwords go only to that service and are not persisted. Official texture downloads carry no bearer token. Skin uploads, reset, and owned-cape changes require explicit actions and use fixed Minecraft Services endpoints. Third-party launch downloads and verifies the pinned authlib-injector from its official host without account credentials. These hosts can receive ordinary network metadata such as the source IP. Online launch refreshes the selected identity; failures do not fall back to offline. Local deletion removes stored credentials, but Microsoft cloud consent must be revoked separately. Game access tokens necessarily reach the game process; same-user malware, untrusted mods, and external game logs are outside at-rest encryption and launcher-output redaction guarantees. No project telemetry, cloud account service, or token-import feature is implemented. Live authentication and AppID approval are not asserted by synthetic tests.
+Wonder 0.8.0 stores settings, workspace data and encrypted accounts in `WonderData/` beside the executable or the macOS app bundle. There is no project telemetry, cloud account service or automatic log upload. Windows uses CurrentUser DPAPI. Linux and macOS use AES-GCM with keys held by Secret Service and Keychain, respectively. An unavailable key store blocks account access. Copying the directory leaves system keys behind. Removing it also leaves the system key entry in place.
 
-Third-party appearance lookup sends the selected UUID to that authentication service's public session-profile endpoint without account credentials. Its declared HTTPS texture hosts receive image requests without tokens or redirects. Texture metadata stays in the encrypted vault; decoded images remain in view memory and are not persisted in workspace layout.
+Microsoft device-code login uses the built-in public client ID. Enter your password and multifactor credentials on Microsoft's website. Yggdrasil discovery sends no credentials and asks you to confirm the HTTPS endpoint. Only that service receives its password, which Wonder does not store. Manual profile refresh validates the service's access token and client token, rotating only after an explicit invalid-token response. Online launch refreshes the selected session and stops on failure. Offline accounts do not verify game ownership. Wonder does not import other launchers' tokens.
 
-After a launch failure or game crash, Wonder asks before saving a diagnostic ZIP under `WonderData/CrashReports/`. The ZIP stays local and may contain paths, usernames, and data recorded by the game or mods. Review the contents before sharing.
+Official texture requests carry no account token. Skin uploads, resets and cape changes require explicit actions and use fixed Minecraft Services endpoints. Third-party appearance lookup sends the UUID to the service's public session-profile endpoint, then requests textures over HTTPS without tokens or redirects. Texture metadata stays in the encrypted vault and decoded images stay in view memory. Third-party launches download and verify a pinned authlib-injector from its official host. These hosts may receive ordinary request metadata such as the source IP.
+
+After a launch failure or crash, Wonder asks before saving a local diagnostic ZIP. Game processes receive the game access token. Programs running as the same user, mods and external logs can access information outside the encrypted vault. Review usernames, paths, server addresses and other sensitive data before sharing a ZIP. Deleting an account removes its saved credentials. Microsoft cloud consent must be revoked separately.

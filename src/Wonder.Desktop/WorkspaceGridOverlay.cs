@@ -4,7 +4,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Wonder.Extensibility.Contracts;
+using Wonder.Desktop.Components;
 
 namespace Wonder.Desktop;
 

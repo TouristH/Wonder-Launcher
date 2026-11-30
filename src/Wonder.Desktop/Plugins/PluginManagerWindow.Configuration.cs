@@ -12,6 +12,18 @@ namespace Wonder.Desktop;
 
 internal sealed partial class PluginManagerWindow
 {
+    internal bool OpenConfiguration(string pluginId)
+    {
+        if (_closed || _busy || _manager.Plugins.FirstOrDefault(item => item.Manifest.Id == pluginId) is not { } plugin) return false;
+        if (OwnedWindows.FirstOrDefault(window => window.Title == "修改配置 · " + plugin.Manifest.Name) is { } existing)
+        {
+            existing.Activate();
+            return true;
+        }
+        UiOperation.Start(() => EditConfigurationAsync(plugin), () => _closed);
+        return true;
+    }
+
     private async Task EditConfigurationAsync(InstalledPlugin plugin)
     {
         if (_closed || _busy) return;
@@ -26,7 +38,7 @@ internal sealed partial class PluginManagerWindow
             WonderMark.ApplyIcon(editor);
             var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), Margin = new Thickness(22) };
             var heading = new StackPanel { Spacing = 8 };
-            heading.Children.Add(Hint("保存后，正在运行的插件会使用新配置重新启用。"));
+            heading.Children.Add(Hint("保存后会应用新配置；不支持热更新的插件会重新启用。"));
             layout.Children.Add(heading);
             var input = new TextBox
             {

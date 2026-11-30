@@ -29,6 +29,10 @@ Thumbs.db
 # Local development and validation material (kept on disk, not published)
 /tests/
 /tools/
+/src/Wonder.Plugin.*/
+/packaging/Wonder.PackagePleaseWait.ps1
+/packaging/Wonder.PackageWorkspaceTutorial.ps1
+/packaging/Wonder.BuildPleaseWaitAgent.ps1
 /AGENTS.md
 /.workbuddy/
 /Wonder.Development.slnx

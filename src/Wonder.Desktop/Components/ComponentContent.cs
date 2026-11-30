@@ -43,7 +43,8 @@ internal sealed class ComponentContent(Control control, Action? refresh = null, 
         Action refresh, Func<bool>? enabled = null, Func<string>? description = null)
     {
         body.IsHitTestVisible = false;
-        var surface = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), ClipToBounds = true, Child = body, Transitions = PageStyles.HoverTransitions() };
+        var surface = new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Transitions = PageStyles.HoverTransitions() };
+        surface.Child = new GlassSurface(surface) { Padding = new Thickness(16, 12), Child = body };
         PageStyles.EnablePressFeedback(surface);
         // Keep pointer hits stable while the painted surface shrinks during a press.
         var hitTarget = new Border { Background = Brushes.Transparent, CornerRadius = surface.CornerRadius, Child = surface };
@@ -59,8 +60,8 @@ internal sealed class ComponentContent(Control control, Action? refresh = null, 
         var selected = false;
         void Paint()
         {
-            surface.Background = button.IsPressed ? Palette.Pressed : button.IsPointerOver ? Palette.Hover : Palette.Active;
-            surface.BorderBrush = selected || button.IsFocused ? Palette.Emphasis : button.IsPointerOver ? Palette.LineStrong : Palette.Line;
+            surface.Background = button.IsPressed ? Palette.Pressed : button.IsPointerOver ? Palette.Hover : WonderMaterials.GlassFace;
+            surface.BorderBrush = selected || button.IsFocused ? WonderMaterials.ActiveGlassRim : button.IsPointerOver ? WonderMaterials.HoverRim : WonderMaterials.GlassRim;
             surface.BorderThickness = new Thickness(selected || button.IsFocused ? 2 : 1);
             body.Opacity = button.IsEnabled || context.IsPreview ? 1 : .55;
             PageStyles.PaintPressScale(surface, button.IsPressed);
@@ -87,12 +88,13 @@ internal sealed class ComponentContent(Control control, Action? refresh = null, 
     {
         var border = new Border
         {
-            Background = Palette.Raised, BorderBrush = Palette.Line, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = body
+            Background = WonderMaterials.RaisedCard, BorderBrush = WonderMaterials.GlassRim, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), ClipToBounds = true
         };
+        border.Child = new GlassSurface(border) { Child = body };
         return new ComponentContent(border, refresh, selected =>
         {
-            border.BorderBrush = selected ? Palette.Emphasis : Palette.Line;
+            border.BorderBrush = selected ? WonderMaterials.ActiveGlassRim : WonderMaterials.GlassRim;
             border.BorderThickness = new Thickness(selected ? 2 : 1);
         }, canStartDrag, dispose);
     }

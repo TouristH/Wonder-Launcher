@@ -60,6 +60,16 @@ internal sealed class ComponentHost : IDisposable
             if (definitionIds.Contains(entry.Application.DefinitionId)) entry.DefinitionChanged();
     }
 
+    internal void RemoveDefinitions(IReadOnlySet<string> definitionIds)
+    {
+        foreach (var entry in _applications.Values.ToArray())
+        {
+            if (!definitionIds.Contains(entry.Application.DefinitionId)) continue;
+            _applications.Remove(entry.Application.Id);
+            entry.Dispose();
+        }
+    }
+
     internal static void Notify(EventHandler? handlers, object sender)
     {
         if (handlers is null) return;

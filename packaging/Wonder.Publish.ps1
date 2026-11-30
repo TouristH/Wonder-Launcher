@@ -56,13 +56,17 @@ try {
     }
     foreach ($folder in @('src','packaging')) {
         foreach ($item in (Get-ChildItem -LiteralPath (Join-Path $root $folder) -Recurse -File)) {
-            $relative = [IO.Path]::GetRelativePath($root, $item.FullName)
-            if ($relative -match '(^|[\\/])(bin|obj|WonderData)([\\/]|$)') { continue }
-            $instanceLogo = $relative.Replace('\','/') -match '^src/Wonder.Desktop/Assets/InstanceIcons/[^/]+\.png$'
-            $brandAsset = $relative.Replace('\','/') -match '^src/Wonder.Desktop/Assets/Brand/[^/]+\.(png|ico|svg|md)$'
-            $pluginSource = $relative.Replace('\','/') -in @(
-                'src/Wonder.Plugin.PleaseWait/plugin.json','src/Wonder.Plugin.PleaseWait/README.md',
-                'src/Wonder.Desktop/Plugins/index.json')
+            $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\','/')
+            if ($relative -match '(^|/)(bin|obj|WonderData)(/|$)') { continue }
+            if ($relative -like 'src/Wonder.Plugin.*/*' -or $relative -in @(
+                'packaging/Wonder.PackagePleaseWait.ps1', 'packaging/Wonder.PackageWorkspaceTutorial.ps1',
+                'packaging/Wonder.BuildPleaseWaitAgent.ps1')) { continue }
+            $instanceLogo = $relative -match '^src/Wonder.Desktop/Assets/InstanceIcons/[^/]+\.png$'
+            $brandAsset = $relative -match '^src/Wonder.Desktop/Assets/Brand/[^/]+\.(png|ico|svg|md)$'
+            $pluginSource = $relative -in @(
+                'src/Wonder.Desktop/Plugins/index.json',
+                'src/Wonder.Desktop/Plugins/BoardSpace/index.html','src/Wonder.Desktop/Plugins/BoardSpace/scene.js',
+                'src/Wonder.Desktop/Plugins/BoardSpace/three.module.min.js','src/Wonder.Desktop/Plugins/BoardSpace/three.core.min.js')
             if (!$instanceLogo -and !$brandAsset -and !$pluginSource -and $item.Extension -notin @('.cs','.csproj','.manifest','.axaml','.props','.targets','.ps1','.cmd','.sh','.plist')) { throw "Review new source file type: $relative" }
             $destination = Join-Path $source $relative
             New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null

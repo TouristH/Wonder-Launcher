@@ -17,6 +17,7 @@ public sealed class PluginObservationHub(TimeProvider? timeProvider = null)
     private readonly List<PluginClickObservation> _clicks = [];
     private readonly List<PluginInteractionObservation> _actions = [];
     private PluginInstanceObservation? _instance;
+    private int? _instanceCount;
 
     public void MovePointer(double x, double y, string surface, double surfaceWidth = 0, double surfaceHeight = 0)
     {
@@ -67,6 +68,11 @@ public sealed class PluginObservationHub(TimeProvider? timeProvider = null)
         }
     }
 
+    public void SetInstanceCount(int? count)
+    {
+        lock (_gate) _instanceCount = count;
+    }
+
     public PluginObservationSnapshot Read()
     {
         lock (_gate)
@@ -77,7 +83,7 @@ public sealed class PluginObservationHub(TimeProvider? timeProvider = null)
                 TimestampUtc = _clock.GetUtcNow(), Elapsed = _clock.GetElapsedTime(_start, now),
                 Pointer = _pointer is null ? null : _pointer with { StationaryDuration = _clock.GetElapsedTime(_lastMovement, now) },
                 RecentClicks = Array.AsReadOnly(_clicks.ToArray()),
-                RecentActions = Array.AsReadOnly(_actions.ToArray()), SelectedInstance = _instance
+                RecentActions = Array.AsReadOnly(_actions.ToArray()), SelectedInstance = _instance, InstanceCount = _instanceCount
             };
         }
     }

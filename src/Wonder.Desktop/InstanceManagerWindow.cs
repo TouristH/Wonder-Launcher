@@ -15,7 +15,7 @@ using Wonder.Workspace;
 
 namespace Wonder.Desktop;
 
-internal sealed class InstanceManagerWindow : Window
+internal sealed class InstanceManagerWindow : ToolWindow
 {
     private readonly InstanceService _service;
     private readonly Func<Task<string?>>? _pickDirectory;
@@ -458,6 +458,19 @@ internal sealed class InstanceManagerWindow : Window
         _detailTabs.SelectedIndex = 0;
         LoadFields(instance); _showDetails = true;
         Refresh();
+    }
+
+    internal void ShowInstanceList()
+    {
+        RememberDraft(); _showDetails = false; Refresh(); ReadDetailDirectory();
+    }
+
+    internal void ShowMemorySettings(string id)
+    {
+        OpenInstance(id);
+        UpdateLayout();
+        _memorySliders["max"].BringIntoView();
+        _memorySliders["max"].Focus();
     }
 
     private async Task SelectInstanceAsync(string id)

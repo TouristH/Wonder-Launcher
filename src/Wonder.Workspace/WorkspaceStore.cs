@@ -138,6 +138,7 @@ public sealed class WorkspaceStore
             Area = node.Area is null ? null : new Area
             {
                 Id = node.Area.Id, Title = node.Area.Title,
+                PluginBoardDefinitionId = node.Area.PluginBoardDefinitionId, PluginBoardPaused = node.Area.PluginBoardPaused,
                 SidebarEdge = node.Area.SidebarEdge, SidebarExtent = node.Area.SidebarExtent,
                 CenterX = node.Area.CenterX, CenterY = node.Area.CenterY,
                 Components = node.Area.Components.Select(item => new ComponentItem
@@ -169,6 +170,7 @@ public sealed class WorkspaceStore
 
         var identities = new HashSet<string>(StringComparer.Ordinal);
         var applications = new Dictionary<string, ComponentItem>(StringComparer.Ordinal);
+        var boardDefinitions = new HashSet<string>(StringComparer.Ordinal);
         var areaCount = 0;
         var componentCount = 0;
         if (document.Library is null || document.Library.Count > 1024)
@@ -193,7 +195,7 @@ public sealed class WorkspaceStore
 
         void Visit(LayoutNode node, int depth)
         {
-            if (depth > 24)
+            if (depth > WorkspaceDocument.MaximumDepth)
                 throw Invalid("分区嵌套超过 24 层限制。");
             Identity(node.Id);
             if (!Enum.IsDefined(node.Axis) || !double.IsFinite(node.Ratio) || node.Ratio < 0 || node.Ratio > 1)
@@ -208,16 +210,20 @@ public sealed class WorkspaceStore
                 return;
             }
 
-            if (node.First is not null || node.Second is not null || ++areaCount > 128)
+            if (node.First is not null || node.Second is not null || ++areaCount > WorkspaceDocument.MaximumAreas)
                 throw Invalid("叶区域包含子分区或区域数量超过 128。");
             var area = node.Area;
             Identity(area.Id);
+            if (area.PluginBoardDefinitionId is { } board && (!ComponentIds.IsValid(board) || !boardDefinitions.Add(board)))
+                throw Invalid("工作台组件标识无效或重复。");
+            if (area.PluginBoardPaused && area.PluginBoardDefinitionId is null)
+                throw Invalid("已暂停的工作台缺少组件标识。");
             if (!double.IsFinite(area.CenterX) || !double.IsFinite(area.CenterY) ||
                 Math.Abs(area.CenterX) > 1_000_000 || Math.Abs(area.CenterY) > 1_000_000)
                 throw Invalid("工作区中心坐标无效。");
             if (!Enum.IsDefined(area.SidebarEdge) || !double.IsFinite(area.SidebarExtent) || area.SidebarExtent is < 80 or > 1_000_000)
                 throw Invalid("侧边栏方向或展开尺寸无效。");
-            if (area.Title is null || area.Title.Length > 120 || area.Components is null || area.Components.Count > 64)
+            if (area.Title is null || area.Title.Length > WorkspaceDocument.MaximumAreaTitleLength || area.Components is null || area.Components.Count > 64)
                 throw Invalid("区域标题或组件列表无效。");
             foreach (var component in area.Components)
             {

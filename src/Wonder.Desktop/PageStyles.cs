@@ -55,7 +55,7 @@ internal static class PageStyles
 
     public static Border Card(Control child, Thickness? padding = null) => new()
     {
-        Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1),
+        Background = WonderMaterials.FrostedCard, BorderBrush = WonderMaterials.GlassRim, BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(12), Padding = padding ?? new Thickness(20, 16), Child = child
     };
 
@@ -220,8 +220,8 @@ internal static class PageStyles
 
         private void Paint()
         {
-            _surface.Background = IsPressed ? Palette.Pressed : IsPointerOver ? Palette.Hover : _selected ? Palette.Active : Palette.Surface;
-            _surface.BorderBrush = IsFocused || _selected ? Palette.Emphasis : IsPointerOver ? Palette.LineStrong : Palette.Line;
+            _surface.Background = IsPressed ? Palette.Pressed : IsPointerOver ? WonderMaterials.HoverFace : _selected ? WonderMaterials.GlassFace : WonderMaterials.FrostedCard;
+            _surface.BorderBrush = IsFocused || _selected ? WonderMaterials.ActiveGlassRim : IsPointerOver ? WonderMaterials.HoverRim : WonderMaterials.GlassRim;
             _surface.BorderThickness = new Thickness(IsFocused || _selected ? 2 : 1);
             _surface.Opacity = IsEnabled ? 1 : .5;
             PaintPressScale(_surface, IsPressed);

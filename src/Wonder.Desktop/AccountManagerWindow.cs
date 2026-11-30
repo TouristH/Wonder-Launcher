@@ -14,7 +14,7 @@ using Wonder.Core;
 
 namespace Wonder.Desktop;
 
-internal sealed partial class AccountManagerWindow : Window
+internal sealed partial class AccountManagerWindow : ToolWindow
 {
     private readonly AccountService _service;
     private readonly Action<Uri> _openBrowser;

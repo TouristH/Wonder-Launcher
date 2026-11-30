@@ -110,8 +110,10 @@ internal sealed class ComponentView : Viewbox, IDisposable
         };
     }
 
-    private void UpdateVisibility() =>
-        _session?.SetVisible(_attached && _runtimeVisible && _inViewport && _visibilityAncestors.All(ancestor => ancestor.IsVisible));
+    internal bool IsInVisibleViewport => _attached && _runtimeVisible && _inViewport &&
+        _visibilityAncestors.All(ancestor => ancestor.IsVisible);
+
+    private void UpdateVisibility() => _session?.SetVisible(IsInVisibleViewport);
 
     private void AncestorVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {

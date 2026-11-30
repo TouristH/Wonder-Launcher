@@ -96,7 +96,7 @@ public sealed partial class MainWindow
 
     private void ApplyPalette()
     {
-        Palette.Apply(ActualThemeVariant == ThemeVariant.Light, _settings.Accent);
+        Palette.Apply(ActualThemeVariant == ThemeVariant.Light, _settings.Accent, _settings.InterfaceStyle);
         if (Avalonia.Application.Current is not { } application) return;
         foreach (var theme in application.Styles.OfType<FluentTheme>())
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })

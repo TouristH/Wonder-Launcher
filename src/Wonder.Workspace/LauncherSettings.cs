@@ -7,6 +7,7 @@ using Wonder.Core;
 namespace Wonder.Workspace;
 
 public enum LauncherTheme { System, Dark, Light }
+public enum InterfaceStyle { FrostedGlass, Flat }
 public enum AccentColor { Mint, Blue, Amber, Rose }
 public enum InstanceLayout { Grid, List }
 public enum StartupLogoAnimation { SettledTwinkle = 0, FragmentRelease = 1 }
@@ -19,6 +20,7 @@ public sealed record LauncherSettings
 
     [JsonRequired] public int Version { get; init; } = 1;
     [JsonRequired] public LauncherTheme Theme { get; init; } = LauncherTheme.Dark;
+    public InterfaceStyle InterfaceStyle { get; init; } = InterfaceStyle.FrostedGlass;
     [JsonRequired] public AccentColor Accent { get; init; } = AccentColor.Mint;
     public bool ShowDailyStartupLogo { get; init; } = true;
     public StartupLogoAnimation StartupLogoAnimation { get; init; } = StartupLogoAnimation.SettledTwinkle;
@@ -44,6 +46,8 @@ public sealed record LauncherSettings
             throw new InvalidDataException("设置文件版本不受支持。");
         if (!Enum.IsDefined(Theme) || !Enum.IsDefined(Accent))
             throw new InvalidDataException("设置中的主题或强调色无效。");
+        if (!Enum.IsDefined(InterfaceStyle))
+            throw new InvalidDataException("设置中的界面风格无效。");
         if (!Enum.IsDefined(InstanceLayout))
             throw new InvalidDataException("实例排列方式无效。");
         if (!Enum.IsDefined(StartupLogoAnimation))

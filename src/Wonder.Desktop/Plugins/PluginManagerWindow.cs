@@ -13,11 +13,12 @@ using Wonder.Extensibility;
 
 namespace Wonder.Desktop;
 
-internal sealed partial class PluginManagerWindow : Window
+internal sealed partial class PluginManagerWindow : ToolWindow
 {
     internal const string DefaultRepositoryUrl = "https://raw.githubusercontent.com/TouristH/Wonder-Plugins/main/public/v1/index.json";
     internal const string MirrorRepositoryUrl = "https://cdn.jsdelivr.net/gh/TouristH/Wonder-Plugins@main/public/v1/index.json";
     private readonly PluginManager _manager;
+    private readonly Action<string>? _openGuide;
     private readonly StackPanel _installed = new() { Spacing = 12 };
     private readonly StackPanel _available = new() { Spacing = 12 };
     private readonly ComboBox _repository = new() { ItemsSource = new[] { "原版源（GitHub）", "镜像源（jsDelivr）" }, SelectedIndex = 0, MinWidth = 160 };
@@ -33,9 +34,10 @@ internal sealed partial class PluginManagerWindow : Window
     private string? _catalogSource;
     private int _refreshPending;
 
-    public PluginManagerWindow(PluginManager manager)
+    public PluginManagerWindow(PluginManager manager, Action<string>? openGuide = null)
     {
         _manager = manager;
+        _openGuide = openGuide;
         Title = "插件 · Wonder Launcher";
         Width = 980;
         Height = 740;
@@ -103,6 +105,7 @@ internal sealed partial class PluginManagerWindow : Window
         page.Children.Add(tools);
         var notes = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 0, 14) };
         notes.Children.Add(Hint("代码插件以当前系统用户的权限运行，请启用你信任的插件。"));
+        notes.Children.Add(Hint("关闭会移除该插件的组件、共享状态和工作区快捷方式，保留插件配置与独立存档；再次启用时按作者设置放置。"));
         _localError.Foreground = Palette.Error;
         notes.Children.Add(_localError);
         Grid.SetRow(notes, 1);
@@ -174,6 +177,8 @@ internal sealed partial class PluginManagerWindow : Window
                 () => UiOperation.Start(() => SetPluginEnabledAsync(plugin), () => _closed),
                 (plugin.Enabled ? "关闭插件 " : "启用插件 ") + plugin.Manifest.Name));
             actions.Children.Add(ActionButton("修改配置", () => UiOperation.Start(() => EditConfigurationAsync(plugin), () => _closed), "修改配置 " + plugin.Manifest.Name));
+            if (_openGuide is not null && plugin.Enabled && _manager.Guides.Any(guide => guide.PluginId == plugin.Manifest.Id))
+                actions.Children.Add(ActionButton("使用教程", () => _openGuide(plugin.Manifest.Id), "使用教程 " + plugin.Manifest.Name));
             actions.Children.Add(ActionButton("打开目录", () => OpenDirectory(plugin.Directory), "打开插件目录 " + plugin.Manifest.Name));
             var delete = ActionButton("删除", () => UiOperation.Start(() => DeletePluginAsync(plugin), () => _closed),
                 "删除插件 " + plugin.Manifest.Name);

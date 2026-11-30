@@ -45,7 +45,6 @@ internal static class BuiltInComponents
         var size = new Size(context.Definition.Width, context.Definition.Height);
         var action = new PolygonButton(new Points(context.Definition.Outline.Select(point =>
             new Point(point.X * size.Width, point.Y * size.Height))), size, stack);
-        action.SetRestingFill(Palette.Active);
         AutomationProperties.SetName(action, "打开设置");
         action.Click += (_, _) => context.Invoke("open");
         return new ComponentContent(action, select: action.SetSelected);

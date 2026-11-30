@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only; additional terms in ADDITIONAL_TERMS.md. -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline';">
+<title>Wonder · 插件工作台</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; background: #1c2223; color: #f1ecdc; font: 14px system-ui, sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+header, footer { background: #202625; padding: 6px 10px; display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; row-gap: 4px; }
+strong { margin-right: auto; }
+button { color: inherit; background: #333a38; border: 1px solid #59635e; border-radius: 4px; padding: 5px 8px; font: inherit; min-height: 29px; cursor: pointer; }
+button:focus-visible, canvas:focus-visible { outline: 2px solid #e5af68; outline-offset: -2px; }
+button[aria-pressed="true"] { border-color: #e5af68; color: #ffcf93; }
+main { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#inspection { position: absolute; right: 0; bottom: 0; max-width: min(330px, 100%); max-height: 100%; overflow: auto; background: #202625ed; padding: 10px; border-left: 3px solid #d29148; }
+#inspection h2 { font-size: 15px; margin: 0 0 5px; }
+#inspection p { margin: 0 0 5px; }
+#inspection button { margin: 3px 5px 0 0; }
+#hint { color: #ddd4bb; }
+nav[hidden] { display: none; }
+nav { display: flex; gap: 5px; flex-wrap: wrap; max-height: 25dvh; overflow: auto; }
+@media (max-height: 340px) { header, footer { padding: 3px 6px; } button { padding: 3px 6px; min-height: 24px; } }
+</style>
+<header><strong id="room">工作台</strong><button id="mapButton" type="button" aria-expanded="false">地图</button><button id="pointButton" type="button" aria-expanded="false">定点视角</button></header>
+<main><canvas id="stage" tabindex="0" aria-label="三维工作台" title="WASD 移动，方向键转向，拖动改变朝向"></canvas><section id="inspection" aria-live="polite" hidden></section></main>
+<footer><span id="hint" role="status"></span><nav id="nav" hidden aria-label="场地操作"></nav></footer>
+<script type="module" src="scene.js"></script>
+</html>

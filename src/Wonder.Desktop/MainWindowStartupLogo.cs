@@ -14,6 +14,7 @@ namespace Wonder.Desktop;
 public sealed partial class MainWindow
 {
     private bool _startupLogoPrepared;
+    private bool _startupLogoActive;
 
     /// <summary>Called by the application before showing its main window, after saved colours are applied.</summary>
     internal void PrepareDailyStartupLogo(DateOnly? today = null, Func<Window, bool>? supportsTransparency = null)
@@ -60,6 +61,7 @@ public sealed partial class MainWindow
         overlay.Children.Add(mark);
         desktop.IsVisible = false;
         desktop.IsEnabled = false;
+        _startupLogoActive = true;
         Content = overlay;
         WindowState = WindowState.Normal;
         WindowDecorations = WindowDecorations.None;
@@ -117,6 +119,8 @@ public sealed partial class MainWindow
             // Apply our saved size after every native chrome, visibility and position change.
             Width = width;
             Height = height;
+            _startupLogoActive = false;
+            TryStartPluginStartup();
         }
         void Tick(object? sender, EventArgs args)
         {

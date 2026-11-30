@@ -5,7 +5,10 @@ namespace Wonder.Extensibility.Contracts;
 
 /// <summary>A framework-independent card and its application runtime factory.</summary>
 public sealed record PluginComponentRegistration(ComponentDefinition Definition, ComponentCard Card,
-    Func<IComponentState, IComponentRuntime> CreateRuntime);
+    Func<IComponentState, IComponentRuntime> CreateRuntime)
+{
+    public PluginBoardRegistration? Board { get; init; }
+}
 
 /// <summary>The host displays a title, bound text, optional rows, and a right-aligned footer.</summary>
 public sealed record ComponentCard
@@ -17,6 +20,10 @@ public sealed record ComponentCard
     public IReadOnlyList<ComponentCardRow> Rows { get; init; } = [];
     /// <summary>Keep the header visible while the text and rows scroll within the card.</summary>
     public bool Scrollable { get; init; }
+    public bool KeepFooterVisible { get; init; }
+    public bool ScrollInertiaEnabled { get; init; } = true;
+    /// <summary>Null keeps the host scrollbar. A value uses a plain scrollbar of this width.</summary>
+    public double? ScrollBarWidth { get; init; }
     /// <summary>Null uses ordinary card presentation. A value selects a single-line status strip.</summary>
     public ComponentNarrationPresentation? Narration { get; init; }
     public double RowLineHeight { get; init; } = 17;
@@ -31,6 +38,16 @@ public sealed record ComponentCardRow(string Label, string ValueKey)
     public string? SecondaryValueKey { get; init; }
     public string? ActionId { get; init; }
     public string? AccentColor { get; init; }
+    /// <summary>Optional invariant 0..1 binding controlling the accent line opacity.</summary>
+    public string? AccentOpacityKey { get; init; }
+    /// <summary>Optional invariant 0..1 binding for a subtle accent background, without a shadow.</summary>
+    public string? EmphasisKey { get; init; }
+    /// <summary>Blend the whole row towards HighlightColor using an invariant 0..1 value.</summary>
+    public string? HighlightProgressKey { get; init; }
+    public string HighlightColor { get; init; } = "#E0A458";
+    /// <summary>Optional vertical value offset in pixels, clamped to -4..4.</summary>
+    public string? ValueOffsetYKey { get; init; }
+    public bool SeparatorBefore { get; init; }
 }
 
 /// <summary>Bindings for a single-line status strip. Opacities are invariant numbers from zero to one.</summary>
@@ -57,5 +74,6 @@ public sealed record ComponentCardStyle
     public double TitleFontSize { get; init; } = 11;
     public double TitleLetterSpacing { get; init; } = 2;
     public double TextFontSize { get; init; } = 12;
+    public double TextLineHeight { get; init; } = 17;
     public double FooterFontSize { get; init; } = 11;
 }

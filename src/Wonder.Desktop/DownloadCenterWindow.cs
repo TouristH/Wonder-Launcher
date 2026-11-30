@@ -15,7 +15,7 @@ using ResourceProvider = Wonder.Core.ResourceProvider;
 
 namespace Wonder.Desktop;
 
-internal sealed partial class DownloadCenterWindow : Window
+internal sealed partial class DownloadCenterWindow : ToolWindow
 {
     internal const bool ShowCurseForgeByDefault = false;
 

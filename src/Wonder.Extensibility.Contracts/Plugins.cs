@@ -12,9 +12,22 @@ public interface IWonderPlugin : IDisposable
     void Activate(IPluginContext context);
 }
 
+/// <summary>Optional configuration updates that retain the activation, guide and scene state.</summary>
+public interface IPluginConfigurationHandler
+{
+    /// <summary>Validate and prepare without mutating live state. The host persists the configuration before Apply.</summary>
+    PluginConfigurationUpdate PrepareConfiguration(string configurationJson);
+}
+
+/// <summary>
+/// Complete replacement component declarations and a synchronous commit. Apply must either succeed
+/// or leave the live configuration unchanged. Guides and startup contributions remain registered.
+/// </summary>
+public sealed record PluginConfigurationUpdate(IReadOnlyList<PluginComponentRegistration> Components, Action Apply);
+
 public interface IPluginContext
 {
-    /// <summary>A JSON object captured at activation. Saving a new configuration restarts the plugin.</summary>
+    /// <summary>The current configuration JSON. Saving restarts plugins without IPluginConfigurationHandler.</summary>
     string ConfigurationJson { get; }
 
     /// <summary>A persistent directory reserved for the plugin's data.</summary>
@@ -30,11 +43,30 @@ public interface IPluginContext
     /// </summary>
     PluginObservationSnapshot? GetObservation() => null;
 
+    /// <summary>Read the selected instance's settings in response to a player action.</summary>
+    PluginInstanceReview? ReviewSelectedInstance() => null;
+
+    /// <summary>Open the settings of the named instance in response to a player action on the UI thread.</summary>
+    bool OpenInstanceSettings(string instanceId) => false;
+
     /// <summary>
     /// Registers a declarative desktop component during the synchronous Activate call (API 2).
     /// Its definition ID must begin with the plugin ID and a dot. The host removes registrations
-    /// when activation fails or the plugin stops; application state and desktop positions remain.
+    /// when activation fails or the plugin stops. Stopping removes its library entries and shortcuts;
+    /// independent plugin data remains in DataDirectory.
     /// </summary>
     void RegisterComponent(PluginComponentRegistration registration) =>
         throw new NotSupportedException("This host does not support plugin components.");
+
+    /// <summary>
+    /// Registers one optional startup sequence during Activate. Returns false on hosts without this feature.
+    /// Runtime enabling and configuration reload register it for the next host startup, without replaying it.
+    /// </summary>
+    bool RegisterStartupSequence(PluginStartupSequence sequence) => false;
+
+    /// <summary>
+    /// Registers one optional host-presented guide during the synchronous Activate call.
+    /// Returns false on hosts without this feature. Navigation is limited to PluginGuideTarget values.
+    /// </summary>
+    bool RegisterGuide(PluginGuideRegistration guide) => false;
 }

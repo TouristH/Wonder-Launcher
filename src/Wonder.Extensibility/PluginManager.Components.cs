@@ -33,7 +33,8 @@ public sealed partial class PluginManager
             !InRange(style.BackgroundOpacity, 0, 1) || !InRange(style.CornerRadius, 0, 2048) ||
             !InRange(style.Padding, 0, 1024) || !InRange(style.TitleLetterSpacing, -32, 128) ||
             !InRange(style.TitleFontSize, 1, 256) || !InRange(style.TextFontSize, 1, 256) ||
-            !InRange(style.FooterFontSize, 1, 256) || !InRange(card.RowLineHeight, 1, 512))
+            !InRange(style.FooterFontSize, 1, 256) || !InRange(card.RowLineHeight, 1, 512) ||
+            !InRange(style.TextLineHeight, 1, 512) || card.ScrollBarWidth is { } width && !InRange(width, 1, 32))
             throw new InvalidDataException("插件卡片的文字绑定或样式无效。");
 
         if (card.Narration is { } narration && (card.Scrollable ||
@@ -45,8 +46,16 @@ public sealed partial class PluginManager
             row.Label is null || row.Label.Length > 256 || !HasText(row.ValueKey, 80) ||
             row.HighlightKey is { } highlight && !HasText(highlight, 80) ||
             row.SecondaryValueKey is { } secondary && !HasText(secondary, 80) ||
-            row.ActionId is { } action && !HasText(action, 80) || row.AccentColor is { } accent && !Color(accent)))
+            row.ActionId is { } action && !HasText(action, 80) || row.AccentColor is { } accent && !Color(accent) ||
+            row.AccentOpacityKey is { } opacity && !HasText(opacity, 80) ||
+            row.EmphasisKey is { } emphasis && !HasText(emphasis, 80) ||
+            row.HighlightProgressKey is { } progress && !HasText(progress, 80) || !Color(row.HighlightColor) ||
+            row.ValueOffsetYKey is { } offset && !HasText(offset, 80)))
             throw new InvalidDataException("插件卡片的读数行无效。");
+
+        if (registration.Board is { } board && (!HasText(board.OpenActionId, 80) || !HasText(board.Title, 256) ||
+            board.Open is null || board.Invoke is null || !card.Rows.Any(row => row.ActionId == board.OpenActionId)))
+            throw new InvalidDataException("插件工作台必须绑定到已有的卡片动作。");
 
         return registration with
         {

@@ -3,6 +3,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Wonder.Extensibility;
+using Wonder.Extensibility.Contracts;
 using Wonder.Desktop.Components;
 using Wonder.Workspace;
 
@@ -22,10 +23,34 @@ public sealed partial class MainWindow
     {
         var manager = new PluginManager(dataDirectory,
             reservedComponentIds: registry.Definitions.Select(definition => definition.Id).Append(ComponentIds.Plugins),
-            observationProvider: _pluginObservations.Read);
+            observationProvider: ReadPluginObservation,
+            reviewInstance: ReviewPluginInstance, openInstanceSettings: OpenPluginInstanceSettings);
         PluginComponents.Register(registry, manager, OpenPluginManager);
-        Opened += (_, _) => manager.Refresh();
+        Opened += (_, _) => LoadStartupPlugins(manager);
         return manager;
+    }
+
+    private PluginObservationSnapshot ReadPluginObservation() => _pluginObservations.Read() with
+    {
+        GameRun = _instances.LatestGameRun is { } run
+            ? new(run.Id, run.InstanceId, run.Name, run.StartedAt, run.Duration, run.Running) : null
+    };
+
+    private PluginInstanceReview? ReviewPluginInstance()
+    {
+        if (_instances.SelectedInstance is not { } instance) return null;
+        var settings = instance.EffectiveSettings;
+        return new(instance.Id, instance.Name, instance.GameVersion,
+            instance.ModLoaders.Count == 0 ? "无" : string.Join(" · ", instance.ModLoaders.Select(loader => $"{loader.Name} {loader.Version}")),
+            settings.JavaPath, settings.MaximumMemoryMb);
+    }
+
+    private bool OpenPluginInstanceSettings(string id)
+    {
+        if (!Dispatcher.UIThread.CheckAccess() || !_instances.Catalog.Instances.Any(instance => instance.Id == id)) return false;
+        OpenInstanceManager();
+        _instanceManager!.ShowMemorySettings(id);
+        return true;
     }
 
     private void InitializePluginComponents()
@@ -39,6 +64,7 @@ public sealed partial class MainWindow
         _plugins.Changed += PluginComponentsChanged;
         Closed += (_, _) =>
         {
+            WithdrawPluginGuide();
             _plugins.Changed -= PluginComponentsChanged;
             _instances.Changed -= PluginInstanceChanged;
             _workspace.InteractionObserved -= PluginInteractionObserved;
@@ -49,6 +75,7 @@ public sealed partial class MainWindow
 
     private void RegisterPluginShutdown() => Closed += (_, _) =>
     {
+        WithdrawPluginGuide();
         _pluginManagerWindow?.Close();
         _plugins.Dispose();
     };
@@ -62,6 +89,7 @@ public sealed partial class MainWindow
 
     private void PluginInstanceChanged(object? sender, EventArgs args)
     {
+        _pluginObservations.SetInstanceCount(_instances.AvailableInstanceCount);
         var selected = _instances.SelectedInstance;
         _pluginObservations.SetSelectedInstance(selected is null ? null : new(selected.Id, selected.Name));
     }
@@ -71,8 +99,16 @@ public sealed partial class MainWindow
         void Refresh()
         {
             if (_workspaceStorageClosed) return;
-            if (_pluginComponents!.Synchronize(_plugins.Components))
-                _library?.RefreshItems(_workspace.Document.Library.ToArray());
+            if (_loadingStartupPlugins) return;
+            if (_startupPlayback is not null && _startupContributions.Any(sequence =>
+                !_plugins.StartupSequences.Contains(sequence)))
+            {
+                FinishPluginStartup();
+                return;
+            }
+            if (_deferPluginComponents) return;
+            _pluginComponents!.Synchronize(_plugins.Components, _plugins.Error is null ? _plugins.Plugins : null);
+            SynchronizePluginGuides();
         }
         if (Dispatcher.UIThread.CheckAccess()) Refresh();
         else Dispatcher.UIThread.Post(Refresh);
@@ -88,7 +124,7 @@ public sealed partial class MainWindow
             _pluginManagerWindow.Activate();
             return;
         }
-        _pluginManagerWindow = new PluginManagerWindow(_plugins) { FontFamily = FontFamily };
+        _pluginManagerWindow = new PluginManagerWindow(_plugins, OpenPluginGuide) { FontFamily = FontFamily };
         _pluginManagerWindow.Closed += (_, _) => _pluginManagerWindow = null;
         _pluginManagerWindow.Show(this);
     }

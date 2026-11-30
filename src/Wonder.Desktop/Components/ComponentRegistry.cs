@@ -13,7 +13,8 @@ internal sealed class ComponentRegistry
     public IReadOnlyList<ComponentDefinition> Definitions => _registrations.Values.Select(value => value.Definition).ToArray();
 
     public void Register(ComponentDefinition definition, Func<IComponentState, IComponentRuntime> runtime,
-        Func<ComponentPresentationContext, ComponentContent> presentation, ComponentSidebarEntry? sidebarEntry = null)
+        Func<ComponentPresentationContext, ComponentContent> presentation, ComponentSidebarEntry? sidebarEntry = null,
+        PluginBoardRegistration? board = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(runtime);
@@ -28,7 +29,7 @@ internal sealed class ComponentRegistry
                 point.X is < 0 or > 1 || point.Y is < 0 or > 1))
             throw new ArgumentException("组件定义的标识、尺寸或轮廓无效。", nameof(definition));
         definition = definition with { Outline = Array.AsReadOnly(definition.Outline.ToArray()) };
-        if (!_registrations.TryAdd(definition.Id, new(definition, runtime, presentation, sidebarEntry)))
+        if (!_registrations.TryAdd(definition.Id, new(definition, runtime, presentation, sidebarEntry, board)))
             throw new ArgumentException("组件定义已经注册。", nameof(definition));
     }
 
@@ -39,7 +40,7 @@ internal sealed class ComponentRegistry
 internal sealed record ComponentRegistration(ComponentDefinition Definition,
     Func<IComponentState, IComponentRuntime> CreateRuntime,
     Func<ComponentPresentationContext, ComponentContent> CreatePresentation,
-    ComponentSidebarEntry? SidebarEntry);
+    ComponentSidebarEntry? SidebarEntry, PluginBoardRegistration? Board);
 
 // Only native registrations opt in. A null action opens the component's full detail view.
 internal sealed record ComponentSidebarEntry(string? ActionId = null, Action<Window?>? OpenPage = null, string? Title = null);

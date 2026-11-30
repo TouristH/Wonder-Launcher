@@ -7,7 +7,7 @@ using Wonder.Workspace;
 
 namespace Wonder.Desktop;
 
-internal sealed class ComponentLibraryWindow : Window
+internal sealed class ComponentLibraryWindow : ToolWindow
 {
     private readonly ComponentLibraryView _library;
     internal void RefreshItems(ComponentItem[] items) => _library.RefreshItems(items);

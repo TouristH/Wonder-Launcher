@@ -12,7 +12,7 @@ using Wonder.Core;
 
 namespace Wonder.Desktop;
 
-internal sealed class LaunchStatusWindow : Window, IDisposable
+internal sealed class LaunchStatusWindow : ToolWindow, IDisposable
 {
     private readonly InstanceService _service;
     private readonly TextBlock _status = PageStyles.Hint("");

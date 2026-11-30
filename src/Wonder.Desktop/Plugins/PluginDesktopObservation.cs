@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Wonder.Desktop.Components;
 using Wonder.Extensibility;
 
 namespace Wonder.Desktop;
@@ -148,7 +149,8 @@ internal sealed class PluginDesktopObservation : IDisposable
         if (EventWindow(surface, args) is not { } window || !ObservePosition(surface, args.GetPosition(surface), window)) return;
         if (args.RoutedEvent == DragDrop.DragEnterEvent || args.RoutedEvent == DragDrop.DropEvent)
             _hub.RecordInteraction(args.RoutedEvent == DragDrop.DropEvent ? "drag.drop" : "drag.enter",
-                Target(args.Source as Visual, window.Title ?? "启动器"));
+                Target(args.Source as Visual, window.Title ?? "启动器"),
+                window is PluginBoardWindow ? "board-preview" : null);
     }
 
     private void KeyDown(TopLevel surface, KeyEventArgs args)

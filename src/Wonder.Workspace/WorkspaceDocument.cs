@@ -56,6 +56,10 @@ public sealed class Area
 {
     [JsonRequired] public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = "区域";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginBoardDefinitionId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PluginBoardPaused { get; set; }
     public SidebarEdge SidebarEdge { get; set; }
     public double SidebarExtent { get; set; } = WorkspaceLayout.DefaultSidebarExtent;
     /// <summary>Coordinate origin offset from the full region center, in DIP.</summary>
@@ -76,6 +80,10 @@ public sealed class LayoutNode
 
 public sealed class WorkspaceDocument
 {
+    internal const int MaximumAreas = 128;
+    internal const int MaximumDepth = 24;
+    internal const int MaximumAreaTitleLength = 120;
+
     [JsonRequired] public int Version { get; set; } = 3;
     [JsonRequired] public LayoutNode? Root { get; set; }
     public List<ComponentItem> Library { get; set; } = [];
@@ -186,6 +194,78 @@ public sealed class WorkspaceDocument
         return area;
     }
 
+    /// <summary>Splits a shallow leaf without changing the original node or its sidebar settings.</summary>
+    public Area? AddPluginBoardArea(string definitionId, string title)
+    {
+        if (!ComponentIds.IsValid(definitionId) || string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("工作台需要有效的组件标识和标题。");
+        if (Areas.FirstOrDefault(area => area.PluginBoardDefinitionId == definitionId) is { } existing)
+        {
+            existing.PluginBoardPaused = false;
+            return existing;
+        }
+        if (Areas.Count() >= MaximumAreas) return null;
+        var titleLength = Math.Min(title.Length, MaximumAreaTitleLength);
+        if (titleLength < title.Length && char.IsHighSurrogate(title[titleLength - 1])) titleLength--;
+        var board = new Area { PluginBoardDefinitionId = definitionId, Title = title[..titleLength] };
+        var boardNode = new LayoutNode { Area = board };
+        if (Root is null) { Root = boardNode; return board; }
+
+        if (FindBoardSplitTarget(Root) is not { } target) return null;
+        var edge = target.Node.Area!.SidebarEdge;
+        var boardFirst = edge is SidebarEdge.Right or SidebarEdge.Bottom;
+        var split = new LayoutNode
+        {
+            Axis = edge is SidebarEdge.Top or SidebarEdge.Bottom ? SplitAxis.Vertical : SplitAxis.Horizontal,
+            First = boardFirst ? boardNode : target.Node, Second = boardFirst ? target.Node : boardNode
+        };
+        if (target.Parent is null) Root = split;
+        else if (target.Parent.First == target.Node) target.Parent.First = split;
+        else target.Parent.Second = split;
+        return board;
+    }
+
+    private static (LayoutNode Node, LayoutNode? Parent)? FindBoardSplitTarget(LayoutNode root)
+    {
+        // Prefer a shallow ordinary area. An all-sidebar layout can still host the board beside its shallowest leaf.
+        var queue = new Queue<(LayoutNode Node, LayoutNode? Parent, int Depth)>();
+        queue.Enqueue((root, null, 0));
+        (LayoutNode Node, LayoutNode? Parent)? firstLeaf = null;
+        while (queue.TryDequeue(out var item))
+        {
+            if (item.Depth >= MaximumDepth) continue;
+            if (item.Node.Area is { } area)
+            {
+                if (area.SidebarEdge == SidebarEdge.None && area.PluginBoardDefinitionId is null)
+                    return (item.Node, item.Parent);
+                firstLeaf ??= (item.Node, item.Parent);
+                continue;
+            }
+            queue.Enqueue((item.Node.First!, item.Node, item.Depth + 1));
+            queue.Enqueue((item.Node.Second!, item.Node, item.Depth + 1));
+        }
+        return firstLeaf;
+    }
+
+    /// <summary>Returns control to the desktop. A board containing shortcuts stays reserved for re-entry.</summary>
+    public bool PausePluginBoardArea(Area area)
+    {
+        if (area.PluginBoardDefinitionId is null || !ReferenceEquals(FindArea(area.Id), area)) return false;
+        if (area.Components.Count == 0) return RemoveArea(area.Id);
+        area.PluginBoardPaused = true;
+        return true;
+    }
+
+    /// <summary>Withdraws a plugin's claim on an area, preserving any remaining user shortcuts.</summary>
+    public bool ReleasePluginBoardArea(Area area)
+    {
+        if (area.PluginBoardDefinitionId is null || !ReferenceEquals(FindArea(area.Id), area)) return false;
+        if (area.Components.Count == 0) return RemoveArea(area.Id);
+        area.PluginBoardDefinitionId = null;
+        area.PluginBoardPaused = false;
+        return true;
+    }
+
     public bool RemoveArea(string id)
     {
         if (FindArea(id) is null)
@@ -227,7 +307,7 @@ public sealed class WorkspaceDocument
 
         // WorkspaceStore permits leaves at depth 24. Check the final topology before
         // changing anything; removing the source can promote the target's subtree.
-        if (TargetDepthAfterRemoval(Root, 0) >= 24)
+        if (TargetDepthAfterRemoval(Root, 0) >= MaximumDepth)
             return false;
 
         Root = Remove(Root, sourceId);

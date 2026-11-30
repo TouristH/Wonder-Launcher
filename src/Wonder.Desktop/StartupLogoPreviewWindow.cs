@@ -11,7 +11,7 @@ using Wonder.Workspace;
 
 namespace Wonder.Desktop;
 
-internal sealed class StartupLogoPreviewWindow : Window
+internal sealed class StartupLogoPreviewWindow : ToolWindow
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Stopwatch _clock = new();

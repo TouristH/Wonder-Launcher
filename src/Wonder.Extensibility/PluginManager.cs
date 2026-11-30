@@ -28,6 +28,8 @@ public sealed partial class PluginManager : IDisposable
     private readonly string _settingsPath;
     private readonly HashSet<string> _reservedComponentIds;
     private readonly Func<PluginObservationSnapshot?>? _observationProvider;
+    private readonly Func<PluginInstanceReview?>? _reviewInstance;
+    private readonly Func<string, bool>? _openInstanceSettings;
     private readonly Dictionary<string, LocalPlugin> _installed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunningPlugin> _running = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _failures = new(StringComparer.Ordinal);
@@ -41,13 +43,16 @@ public sealed partial class PluginManager : IDisposable
     private string? _error;
 
     public PluginManager(string dataDirectory, HttpClient? httpClient = null, IEnumerable<string>? reservedComponentIds = null,
-        Func<PluginObservationSnapshot?>? observationProvider = null)
+        Func<PluginObservationSnapshot?>? observationProvider = null,
+        Func<PluginInstanceReview?>? reviewInstance = null, Func<string, bool>? openInstanceSettings = null)
     {
         _dataDirectory = Path.GetFullPath(dataDirectory);
         RootDirectory = Path.Combine(_dataDirectory, "plugins");
         _settingsPath = Path.Combine(_dataDirectory, "plugin-settings.json");
         _reservedComponentIds = new(reservedComponentIds ?? [], StringComparer.Ordinal);
         _observationProvider = observationProvider;
+        _reviewInstance = reviewInstance;
+        _openInstanceSettings = openInstanceSettings;
         _httpClient = httpClient ?? new HttpClient();
         _ownsHttpClient = httpClient is null;
     }
@@ -187,6 +192,30 @@ public sealed partial class PluginManager : IDisposable
         var path = ConfigurationPath(id);
         var old = File.Exists(path) ? ReadText(path) : null;
         var restart = _running.ContainsKey(id);
+        if (_running.TryGetValue(id, out var running) && running.Instance is IPluginConfigurationHandler handler)
+        {
+            var update = handler.PrepareConfiguration(json) ?? throw new InvalidDataException("插件未返回配置更新。");
+            if (update.Components is null || update.Apply is null)
+                throw new InvalidDataException("插件配置更新缺少组件或应用操作。");
+            var components = update.Components.Select(component => ValidateComponent(component, id)).ToArray();
+            var ids = components.Select(component => component.Definition.Id).ToArray();
+            if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Length || ids.Any(_reservedComponentIds.Contains) ||
+                _running.Where(item => item.Key != id).SelectMany(item => item.Value.Components)
+                    .Any(component => ids.Contains(component.Definition.Id, StringComparer.Ordinal)))
+                throw new InvalidDataException("插件配置更新包含重复或保留的组件标识。");
+            WriteAtomic(path, json);
+            try { update.Apply(); }
+            catch (Exception error)
+            {
+                if (old is null) File.Delete(path);
+                else WriteAtomic(path, old);
+                throw new InvalidOperationException("应用插件配置失败，已恢复原配置：" + error.Message, error);
+            }
+            running.Context.ConfigurationJson = json;
+            _running[id] = running with { Components = components };
+            _failures.Remove(id);
+            return;
+        }
         WriteAtomic(path, json);
         if (!restart)
             return;
@@ -279,7 +308,7 @@ public sealed partial class PluginManager : IDisposable
                 throw new InvalidDataException("无法创建插件入口。");
             if (!_logs.TryGetValue(id, out var log))
                 _logs.Add(id, log = new ActivityLog());
-            context = new PluginContext(configuration, data, log, id, _observationProvider);
+            context = new PluginContext(configuration, data, log, id, _observationProvider, _reviewInstance, _openInstanceSettings);
             PluginComponentRegistration[] components;
             try { plugin.Activate(context); }
             finally { components = context.CompleteActivation(); }
@@ -439,17 +468,29 @@ public sealed partial class PluginManager : IDisposable
         IReadOnlyList<PluginComponentRegistration> Components, PluginContext Context);
 
     private sealed class PluginContext(string configurationJson, string dataDirectory, ActivityLog activity, string pluginId,
-        Func<PluginObservationSnapshot?>? observationProvider) : IPluginContext
+        Func<PluginObservationSnapshot?>? observationProvider, Func<PluginInstanceReview?>? reviewInstance,
+        Func<string, bool>? openInstanceSettings) : IPluginContext
     {
         private readonly int _activationThread = Environment.CurrentManagedThreadId;
         private readonly List<PluginComponentRegistration> _components = [];
         private bool _accepting = true;
         private Func<PluginObservationSnapshot?>? _observe = observationProvider;
-        public string ConfigurationJson { get; } = configurationJson;
+        private Func<PluginInstanceReview?>? _reviewInstance = reviewInstance;
+        private Func<string, bool>? _openInstanceSettings = openInstanceSettings;
+        public string ConfigurationJson { get; set; } = configurationJson;
         public string DataDirectory { get; } = dataDirectory;
+        public PluginStartupSequence? StartupSequence { get; private set; }
+        public PluginGuideRegistration? Guide { get; private set; }
         public void Log(string message) => activity.Add(message);
         public PluginObservationSnapshot? GetObservation() => Volatile.Read(ref _observe)?.Invoke();
-        public void Close() => Interlocked.Exchange(ref _observe, null);
+        public PluginInstanceReview? ReviewSelectedInstance() => Volatile.Read(ref _reviewInstance)?.Invoke();
+        public bool OpenInstanceSettings(string instanceId) => Volatile.Read(ref _openInstanceSettings)?.Invoke(instanceId) == true;
+        public void Close()
+        {
+            Interlocked.Exchange(ref _observe, null);
+            Interlocked.Exchange(ref _reviewInstance, null);
+            Interlocked.Exchange(ref _openInstanceSettings, null);
+        }
 
         public void RegisterComponent(PluginComponentRegistration registration)
         {
@@ -459,6 +500,26 @@ public sealed partial class PluginManager : IDisposable
             if (_components.Any(component => component.Definition.Id == snapshot.Definition.Id))
                 throw new InvalidDataException("组件定义重复：" + snapshot.Definition.Id);
             _components.Add(snapshot);
+        }
+
+        public bool RegisterStartupSequence(PluginStartupSequence sequence)
+        {
+            if (Environment.CurrentManagedThreadId != _activationThread || !_accepting)
+                throw new InvalidOperationException("启动序列只能在 Activate 调用期间同步注册。");
+            if (StartupSequence is not null)
+                throw new InvalidOperationException("每个插件只能注册一个启动序列。");
+            StartupSequence = ValidateStartup(sequence);
+            return true;
+        }
+
+        public bool RegisterGuide(PluginGuideRegistration guide)
+        {
+            if (Environment.CurrentManagedThreadId != _activationThread || !_accepting)
+                throw new InvalidOperationException("引导只能在 Activate 调用期间同步注册。");
+            if (Guide is not null)
+                throw new InvalidOperationException("每个插件只能注册一个引导。");
+            Guide = ValidateGuide(guide);
+            return true;
         }
 
         public PluginComponentRegistration[] CompleteActivation()

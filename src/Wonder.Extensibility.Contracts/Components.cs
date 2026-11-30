@@ -26,7 +26,11 @@ public sealed record ComponentDesktopOptions
 {
     /// <summary>Allow placement on the user's grid. Set false for components that require free movement.</summary>
     public bool SnapToGrid { get; init; } = true;
-    /// <summary>Place a shortcut at the upper right only when this definition is first activated.</summary>
+    /// <summary>
+    /// When activation adds this definition to the component library, also place a shortcut at the upper right.
+    /// Defaults to false (library only). Disabling removes its entries; re-enabling applies this option again.
+    /// Refreshing an active definition preserves existing shortcuts and does not replace manually removed ones.
+    /// </summary>
     public bool PlaceOnFirstActivation { get; init; }
     /// <summary>Use the containing area's width minus both horizontal margins; height remains natural.</summary>
     public bool StretchToAreaWidth { get; init; }

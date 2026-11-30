@@ -63,7 +63,7 @@ internal static class Palette
         (_, true) => "#1A7758", _ => "#8CE0BC"
     });
 
-    public static void Apply(bool light, AccentColor accent)
+    public static void Apply(bool light, AccentColor accent, InterfaceStyle style = InterfaceStyle.FrostedGlass)
     {
         Background.Color = Color.Parse(light ? "#E4EAEE" : "#101416");
         Surface.Color = Color.Parse(light ? "#FFFFFF" : "#1A2128");
@@ -93,10 +93,11 @@ internal static class Palette
         MarkRight.Color = Blend(Background.Color, Accent.Color, light ? .22 : .46);
         MarkCore.Color = Blend(Accent.Color, Color.Parse("#FFFFFF"), light ? .34 : .72);
         MarkTrail.Color = Blend(Accent.Color, Color.Parse("#FFFFFF"), light ? .12 : .42);
+        WonderMaterials.Apply(light, style);
         WonderMark.RefreshWindowIcons();
     }
 
-    private static Color Blend(Color background, Color foreground, double amount) => Color.FromRgb(
+    internal static Color Blend(Color background, Color foreground, double amount) => Color.FromRgb(
         (byte)(background.R * (1 - amount) + foreground.R * amount),
         (byte)(background.G * (1 - amount) + foreground.G * amount),
         (byte)(background.B * (1 - amount) + foreground.B * amount));

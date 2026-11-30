@@ -1,40 +1,45 @@
-# Wonder Launcher 使用帮助
+# Wonder Launcher 帮助目录
 
-适用版本：**0.8.0**。完整操作概览见 [Wonder.md](../Wonder.md)，安装与源码构建见 [README](../README.md)。
+第一次使用 0.8.0，可以先看[从空桌面到第一次启动](../Wonder.md)。查具体操作时，按要完成的事情选一篇。
 
-## 安装与平台
+## 安装或更新
 
-- [标准版与轻量版：首启运行库安装、复用与重试](37-lightweight-distribution.md)
-- [Windows、Linux、macOS 同源原生发行与 macOS 试用](32-native-cross-platform.md)
-- [Linux x64 试发行：依赖、运行、更新与验收](31-linux-trial.md)
+| 想做什么 | 读哪篇 |
+| --- | --- |
+| 选择 Windows、Linux 或 macOS 构建，核对架构与文件名 | [各平台发行说明](32-native-cross-platform.md) |
+| 在 Linux 配置图形环境、密钥环并运行启动器 | [Linux x64 安装与运行](31-linux-trial.md) |
+| 选择标准版或轻量版，处理首次启动和运行库下载 | [标准版与轻量版](37-lightweight-distribution.md) |
+| 更新前备份布局或设置，或处理保存失败 | [数据位置、保存与迁移](15-portable-data-and-motion.md) |
 
-## 工作区与组件
+## 布置桌面
 
-- [功能区、侧边栏与组件操作](13-wonder-ui-foundation.md)
-- [启动器与个性化设置](14-settings-component.md)
-- [便携数据、自动保存与动效](15-portable-data-and-motion.md)
-- [组件库、共享状态与便笺](16-component-system.md)
-- [本地插件管理、在线安装与开发接口](35-plugins.md)
-- [Wonder API 2 插件开发指南](36-plugin-development.md) — 可编译示例、生命周期、声明式卡片、配置与观察 API。
+| 想做什么 | 读哪篇 |
+| --- | --- |
+| 拆分功能区、调整侧栏、移动或找回组件 | [工作区与拖放](13-wonder-ui-foundation.md) |
+| 切换磨砂玻璃和扁平纯色，调整主题、强调色或拖动手感 | [个性化设置](14-settings-component.md) |
+| 区分组件和快捷方式，理解便笺在多个位置怎样同步 | [组件库与共享状态](16-component-system.md) |
 
-## 实例与启动
+## 安装、管理和启动游戏
 
-- [实例管理、配置继承与启动](18-instance-management-and-launch.md)
-- [分类设置与实例卡片](21-settings-pages-and-instance-cards.md)
-- [选择、移动、重命名与回收站](22-instance-selection-and-directory-actions.md)
+| 想做什么 | 读哪篇 |
+| --- | --- |
+| 下载游戏、加载器、整合包或资源，查看任务和下载源 | [下载中心](33-download-center.md) |
+| 导入实例、管理模组和存档、配置 Java 或查看崩溃诊断 | [实例管理与启动](18-instance-management-and-launch.md) |
+| 看懂卡片上的图标和版本，了解哪些参数可单独设置 | [实例卡片与设置继承](21-settings-pages-and-instance-cards.md) |
+| 切换启动目标、移动游戏目录，或确认删除会影响哪些文件 | [选择、移动与回收](22-instance-selection-and-directory-actions.md) |
 
-## 账户与外观
+## 管理账户和角色
 
-- [账户中心、认证服务器与纹理来源许可](26-account-management.md)
-- [登录排障、离线默认皮肤与第三方选肤](28-login-diagnostics-and-default-skins.md)
-- [双层皮肤、高清纹理、披风与头像](30-layered-skins-capes-and-avatars.md)
+| 想做什么 | 读哪篇 |
+| --- | --- |
+| 登录微软账户、创建离线角色，或添加第三方认证服务器 | [账户中心与认证](26-account-management.md) |
+| 处理微软登录错误，选择离线默认皮肤或打开第三方选肤网站 | [登录诊断与默认皮肤](28-login-diagnostics-and-default-skins.md) |
+| 查看双层皮肤、高清纹理、已选披风和账户头像 | [皮肤、披风与头像](30-layered-skins-capes-and-avatars.md) |
 
-## 隐私与许可
+## 使用和开发插件
 
-- [隐私说明](../PRIVACY.md)
-- [中文许可说明](../LICENSE.zh-CN.md)、[GPL 附加条款](../ADDITIONAL_TERMS.md)与[品牌政策](../BRANDING.md)
-- [第三方来源与原始许可](../THIRD-PARTY-NOTICES.md)
+玩家从[安装、启用与管理插件](35-plugins.md)开始。想给 Wonder 添加卡片、工作台、启动序列或交互教程，可从 [Wonder API 2 开发指南](36-plugin-development.md)的最小工程开始。
 
-离线与第三方身份不能证明微软游戏所有权。
+## 了解数据和分发条款
 
-- [下载组件与下载源](33-download-center.md)：游戏、加载器、Modrinth 资源、任务管理与恢复。
+账户凭据、网络请求和数据删除见[隐私说明](../PRIVACY.md)。复制、修改和分发 Wonder 时，可查阅[中文许可说明](../LICENSE.zh-CN.md)、[附加条款](../ADDITIONAL_TERMS.md)、[品牌政策](../BRANDING.md)和[第三方来源声明](../THIRD-PARTY-NOTICES.md)。

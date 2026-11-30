@@ -14,6 +14,9 @@ public sealed record PluginObservationSnapshot
     /// <summary>At most 64 launcher interactions, newest first. Text input never includes its contents.</summary>
     public IReadOnlyList<PluginInteractionObservation> RecentActions { get; init; } = [];
     public PluginInstanceObservation? SelectedInstance { get; init; }
+    public PluginGameRun? GameRun { get; init; }
+    /// <summary>Total registered launcher instances, or null before a successful catalog read.</summary>
+    public int? InstanceCount { get; init; }
 }
 
 /// <summary>Pointer coordinates relative to the client area of Surface; absent when not observed.</summary>
@@ -29,3 +32,7 @@ public sealed record PluginClickObservation(long Sequence, string Target, TimeSp
 }
 public sealed record PluginInteractionObservation(long Sequence, string Kind, string Target, string? Detail, TimeSpan AtElapsed);
 public sealed record PluginInstanceObservation(string Id, string Name);
+
+/// <summary>Game process lifetime observed by the launcher; does not imply joining a world.</summary>
+public sealed record PluginGameRun(string Id, string InstanceId, string Name, DateTimeOffset StartedAt,
+    TimeSpan Duration, bool Running);

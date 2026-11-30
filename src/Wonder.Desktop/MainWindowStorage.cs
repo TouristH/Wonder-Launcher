@@ -88,9 +88,15 @@ public sealed partial class MainWindow
 
     protected override void OnClosing(WindowClosingEventArgs args)
     {
-        base.OnClosing(args);
+        // A normal close already approved by observers is pending only its visual exit.
+        if (_exitSavedRevision.HasValue && !_forceClose && args.CloseReason == WindowCloseReason.WindowClosing)
+        {
+            if (!_completingDesktopExit) { args.Cancel = true; return; }
+        }
+        else base.OnClosing(args);
         if (args.Cancel)
         {
+            if (_exitSavedRevision.HasValue) { _desktopMotion?.Stop(); _exitSavedRevision = null; }
             if (!_waitingToClose) _downloads.CancelShutdown();
             return;
         }
@@ -108,15 +114,18 @@ public sealed partial class MainWindow
                 _accounts.Cancel();
                 _waitingToClose = true;
                 UpdateStorageStatus();
-                UiOperation.Start(() => CloseAfterStorageAsync(accounts, instances), () => _workspaceStorageClosed);
+                var skipExit = _skipDesktopExit || _completingDesktopExit || args.CloseReason != WindowCloseReason.WindowClosing;
+                UiOperation.Start(() => CloseAfterStorageAsync(accounts, instances, skipExit), () => _workspaceStorageClosed);
                 return;
             }
-            CloseWorkspace(args);
+            // A background update during the exit still gets a final flush.
+            if (_exitSavedRevision != _workspaceRevision) CloseWorkspace(args);
             if (args.Cancel)
             {
                 _downloads.CancelShutdown();
                 SetCloseError("布局保存未完成。");
             }
+            else PlayDesktopExit(args);
         }
         catch (Exception error)
         {
@@ -135,7 +144,7 @@ public sealed partial class MainWindow
         await _instances.WaitForPersistenceAsync().ConfigureAwait(false);
     }
 
-    internal async Task CloseAfterStorageAsync(Task accounts, Task instances)
+    internal async Task CloseAfterStorageAsync(Task accounts, Task instances, bool skipExit = false)
     {
         var pending = Task.WhenAll(accounts, instances);
         try
@@ -156,7 +165,10 @@ public sealed partial class MainWindow
             _waitingToClose = false;
             if (!_workspaceStorageClosed) UpdateStorageStatus();
         }
-        if (!_workspaceStorageClosed) Close();
+        if (_workspaceStorageClosed) return;
+        _skipDesktopExit = skipExit;
+        try { Close(); }
+        finally { _skipDesktopExit = false; }
     }
 
     private void SetCloseError(string message)

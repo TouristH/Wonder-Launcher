@@ -15,6 +15,12 @@ namespace Wonder.Desktop;
 
 internal sealed class GlobalGameSettingsEditor : UserControl, IDisposable
 {
+    internal void ShowMemorySettings()
+    {
+        _memorySliders["max"].BringIntoView();
+        _memorySliders["max"].Focus();
+    }
+
     private readonly InstanceService _service;
     private readonly TextBox _username = new() { MaxLength = 16 };
     private readonly TextBlock _usernameStatus = PageStyles.Hint("");

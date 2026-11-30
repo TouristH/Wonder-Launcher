@@ -45,7 +45,7 @@ internal sealed partial class PluginManagerWindow
         details.Children.Add(Hint(plugin.Manifest.Version + " · " + plugin.Manifest.Id));
         details.Children.Add(PageStyles.Code(plugin.Directory, selectable: true));
         details.Children.Add(Hint("将停止此插件并删除上述目录中的程序文件。重新使用时需要再次安装并确认启用。"));
-        details.Children.Add(Hint("插件配置和数据会保留，已有桌面卡片的位置与状态也会保留；重新安装并启用后可恢复。"));
+        details.Children.Add(Hint("插件配置和数据会保留；组件库条目、卡片共享状态和工作区快捷方式会移除。重新安装并启用后，是否自动放置由插件作者设置。"));
         layout.Children.Add(Scroll(details));
         var actions = new WrapPanel
         {

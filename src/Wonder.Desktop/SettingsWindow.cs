@@ -15,13 +15,14 @@ using ResourceProvider = Wonder.Core.ResourceProvider;
 
 namespace Wonder.Desktop;
 
-internal sealed class SettingsWindow : Window
+internal sealed class SettingsWindow : ToolWindow
 {
     private LauncherSettings _settings;
     private bool _updating;
     private readonly Action<LauncherSettings> _change;
     private readonly StackPanel _editor;
     private readonly ComboBox _theme;
+    private readonly ComboBox _interfaceStyle;
     private readonly ComboBox _accent;
     private readonly ComboBox _downloadSource;
     private readonly ComboBox? _resourceProvider;
@@ -113,6 +114,13 @@ internal sealed class SettingsWindow : Window
         _theme = Choice("主题", ["跟随系统", "深色", "浅色"]);
         _theme.SelectionChanged += (_, _) => Change(_settings with { Theme = (LauncherTheme)_theme.SelectedIndex });
         appearance.Children.Add(ChoiceRow("主题", _theme));
+        _interfaceStyle = Choice("界面风格", ["磨砂玻璃", "扁平纯色"]);
+        _interfaceStyle.SelectionChanged += (_, _) =>
+        {
+            if (_interfaceStyle.SelectedIndex >= 0)
+                Change(_settings with { InterfaceStyle = (InterfaceStyle)_interfaceStyle.SelectedIndex });
+        };
+        appearance.Children.Add(ChoiceRow("界面风格", _interfaceStyle));
         _accent = Choice("强调色", ["薄荷绿", "晴空蓝", "琥珀金", "蔷薇粉"]);
         _accent.SelectionChanged += (_, _) => Change(_settings with { Accent = (AccentColor)_accent.SelectedIndex });
         appearance.Children.Add(ChoiceRow("强调色", _accent));
@@ -237,6 +245,7 @@ internal sealed class SettingsWindow : Window
         {
             _settings = settings;
             _theme.SelectedIndex = (int)settings.Theme;
+            _interfaceStyle.SelectedIndex = (int)settings.InterfaceStyle;
             _accent.SelectedIndex = (int)settings.Accent;
             _showDailyStartupLogo.IsChecked = settings.ShowDailyStartupLogo;
             _startupLogoAnimation.SelectedIndex = (int)settings.StartupLogoAnimation;
@@ -271,6 +280,13 @@ internal sealed class SettingsWindow : Window
     }
 
     public void ShowLauncherSettings() => SelectCategory(2);
+
+    internal void ShowGameMemorySettings()
+    {
+        SelectCategory(1);
+        UpdateLayout();
+        if (_gamePage is GlobalGameSettingsEditor editor) editor.ShowMemorySettings();
+    }
 
     private void OpenStartupLogoPreview()
     {

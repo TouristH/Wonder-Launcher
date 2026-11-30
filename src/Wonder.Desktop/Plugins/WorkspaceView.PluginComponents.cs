@@ -11,9 +11,18 @@ public sealed partial class WorkspaceView
 {
     private readonly HashSet<string> _pendingPluginPlacement = new(StringComparer.Ordinal);
 
-    internal void RefreshPluginComponents(IReadOnlySet<string> changed)
+    internal void RefreshPluginComponents(IReadOnlySet<string> changed, IReadOnlySet<string> removed)
     {
         CancelGesture();
+        _pendingPluginPlacement.RemoveWhere(id => Components.Registry.Find(id)?.Definition.Desktop.PlaceOnFirstActivation != true);
+        foreach (var area in Document.Areas)
+            area.Components.RemoveAll(item => removed.Contains(item.DefinitionId));
+        foreach (var area in Document.Areas.ToArray())
+            if (area.PluginBoardDefinitionId is { } id &&
+                (removed.Contains(id) || changed.Contains(id) && GetAreaBoard(area) is null))
+                Document.ReleasePluginBoardArea(area);
+        Document.Library.RemoveAll(item => removed.Contains(item.DefinitionId));
+        Components.RemoveDefinitions(removed);
         var known = Document.Library.Select(item => item.DefinitionId).ToHashSet(StringComparer.Ordinal);
         var definitions = Components.Registry.Definitions;
         Document.EnsureLibrary(definitions.Select(item => item.Id));
@@ -22,6 +31,7 @@ public sealed partial class WorkspaceView
                 _pendingPluginPlacement.Add(definition.Id);
         Components.RefreshDefinitions(changed);
         Rebuild();
+        ComponentLibraryDropTarget?.RefreshItems(Document.Library.ToArray());
         PlaceNewPluginComponents(this, EventArgs.Empty);
         if (_pendingPluginPlacement.Count > 0)
         {
@@ -41,7 +51,7 @@ public sealed partial class WorkspaceView
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
         if (!Document.Areas.Any()) Document.AddArea().Title = "工作区";
         var snapshot = Snapshot;
-        var areas = Document.Areas.Where(area => area.SidebarEdge == SidebarEdge.None)
+        var areas = Document.Areas.Where(area => area.SidebarEdge == SidebarEdge.None && area.PluginBoardDefinitionId is null)
             .ToDictionary(area => area.Id);
         var total = Document.Areas.Sum(area => area.Components.Count);
         var placed = new List<(string AreaId, string ItemId)>();

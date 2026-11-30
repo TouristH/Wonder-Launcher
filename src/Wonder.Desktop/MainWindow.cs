@@ -114,8 +114,11 @@ public sealed partial class MainWindow : Window
                 _workspace.SetRuntimeVisible(IsVisible && WindowState != WindowState.Minimized);
         };
 
-        var layout = new Grid { RowDefinitions = new RowDefinitions("47,*") };
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Background = Palette.Header };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("47,*"), Background = WonderMaterials.DesktopBackdrop };
+        var backdropArt = new Border { Background = WonderMaterials.DiffusedLight, IsHitTestVisible = false };
+        Grid.SetRow(backdropArt, 1);
+        layout.Children.Add(backdropArt);
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Background = WonderMaterials.MatteMetal };
         var brand = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(22, 3), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
         var brandContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         brandContent.Children.Add(WonderMark.Create(30));
@@ -162,12 +165,13 @@ public sealed partial class MainWindow : Window
         };
         Grid.SetColumn(windowButtons, 3);
         top.Children.Add(windowButtons);
-        layout.Children.Add(new Border { BorderBrush = Palette.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = top });
+        layout.Children.Add(new Border { BorderBrush = WonderMaterials.GlassRim, BorderThickness = new Thickness(0, 0, 0, 1), Child = top });
         Grid.SetRow(_workspace, 1);
         layout.Children.Add(_workspace);
         Content = new Border { BorderBrush = Palette.Line, BorderThickness = new Thickness(1), Child = layout };
         InitializeSettings();
         UpdateStorageStatus();
+        Opened += PlayDesktopEntrance;
     }
 
     /// <summary>

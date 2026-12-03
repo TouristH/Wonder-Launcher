@@ -8,7 +8,7 @@
 | --- | --- |
 | 选择 Windows、Linux 或 macOS 构建，核对架构与文件名 | [各平台发行说明](32-native-cross-platform.md) |
 | 在 Linux 配置图形环境、密钥环并运行启动器 | [Linux x64 安装与运行](31-linux-trial.md) |
-| 选择标准版或轻量版，处理首次启动和运行库下载 | [标准版与轻量版](37-lightweight-distribution.md) |
+| 选择便携版或轻量版，处理首次启动和运行库下载 | [便携版与轻量版](37-lightweight-distribution.md) |
 | 更新前备份布局或设置，或处理保存失败 | [数据位置、保存与迁移](15-portable-data-and-motion.md) |
 
 ## 布置桌面

@@ -6,14 +6,14 @@ Wonder Launcher 0.9.0 的桌面、功能区、组件、账户、实例与启动�
 
 | 目标 | 0.9.0 应用文件 | 启动方法 |
 | --- | --- | --- |
-| Windows x64 标准版 | `Wonder-0.9.0-win-x64.exe` | 双击 EXE |
+| Windows x64 便携版 | `Wonder-0.9.0-win-x64.exe` | 双击 EXE |
 | Windows x64 轻量版 | `Wonder-0.9.0-win-x64-lightweight.exe` | 双击 EXE |
-| Linux x64 标准版 | `Wonder-0.9.0-linux-x64` | 赋予执行权限后运行 `./Wonder-0.9.0-linux-x64` |
+| Linux x64 便携版 | `Wonder-0.9.0-linux-x64` | 赋予执行权限后运行 `./Wonder-0.9.0-linux-x64` |
 | Linux x64 轻量版 | `Wonder-0.9.0-linux-x64-lightweight` | 赋予执行权限后运行 `./Wonder-0.9.0-linux-x64-lightweight` |
 | macOS Intel 本地试发行 | `Wonder-0.9.0-osx-x64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
 | macOS Apple Silicon 本地试发行 | `Wonder-0.9.0-osx-arm64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
 
-0.9.0 为 Windows/Linux x64 分别提供标准版和轻量版单文件。标准版自带 .NET。轻量版会查找可用的 .NET 10 x64；缺少时，自动下载固定版本的微软运行库，校验 SHA-512 后安装到当前用户目录。Linux 需 X11 或 XWayland 会话。macOS 两个架构的包用于本地试用。[标准版与轻量版](37-lightweight-distribution.md) · [Linux 安装说明](31-linux-trial.md)
+0.9.0 为 Windows/Linux x64 分别提供便携版和轻量版单文件。便携版自带 .NET。轻量版会查找可用的 .NET 10 x64；缺少时，自动下载固定版本的微软运行库，校验 SHA-512 后安装到当前用户目录。Linux 需 X11 或 XWayland 会话。macOS 两个架构的包用于本地试用。[便携版与轻量版](37-lightweight-distribution.md) · [Linux 安装说明](31-linux-trial.md)
 
 各目标共享 `Wonder-0.9.0-source.tar.gz`，其中包含对应源码、构建与发布材料、公开文档及适用的项目和第三方许可、版权与通知。`Wonder-0.9.0-SHA256SUMS` 给出相应产物的 SHA-256。分发应用时请提供同一快照的源码和适用通知。
 
@@ -59,7 +59,7 @@ open "Wonder Launcher.app"
 
 | 数据 | 更换目录或系统时如何处理 |
 | --- | --- |
-| 主题、工作区、组件状态与实例设置 | 三端使用相同的 JSON 格式和版本规则。退出旧进程并备份应用旁的 `WonderData/` 后再复制。最小版与标准版也遵循此规则。 |
+| 主题、工作区、组件状态与实例设置 | 三端使用相同的 JSON 格式和版本规则。退出旧进程并备份应用旁的 `WonderData/` 后再复制。最小版与便携版也遵循此规则。 |
 | 游戏与 Java | 重新指定目标系统的绝对路径、Java 可执行文件，补全本机原生库。 |
 | 账户 | Windows 的 `accounts.dat` 受 DPAPI 保护。Linux 的 `accounts.linux.dat` 和 macOS 的 `accounts.macos.dat` 使用 AES-GCM，密钥分别由 Secret Service 和钥匙串保存。文件复制不包括系统密钥，跨系统请重新登录。 |
 
@@ -75,7 +75,7 @@ pwsh -File packaging/Wonder.Publish.ps1
 pwsh -File packaging/Wonder.Publish.ps1 -Runtime osx-arm64
 ```
 
-默认目标 `all` 从同一份源码快照生成 Windows/Linux 标准版、两个 macOS 包、源码包和校验清单。追加 `-IncludeLightweight` 可同时生成所选 Windows/Linux 目标的轻量包。成品在 `artifacts/` 根目录，Windows/Linux 标准版的工作目录分别为 `artifacts/Wonder-win-x64/` 和 `artifacts/Wonder-linux-x64/`。单目标清单只列本次生成项。[Avalonia macOS 打包](https://docs.avaloniaui.net/docs/deployment/macos) · [.NET macOS 发布说明](https://learn.microsoft.com/en-us/dotnet/core/deploying/macos)
+默认目标 `all` 从同一份源码快照生成 Windows/Linux 便携版、两个 macOS 包、源码包和校验清单。追加 `-IncludeLightweight` 可同时生成所选 Windows/Linux 目标的轻量包。成品在 `artifacts/` 根目录，Windows/Linux 便携版的工作目录分别为 `artifacts/Wonder-win-x64/` 和 `artifacts/Wonder-linux-x64/`。单目标清单只列本次生成项。[Avalonia macOS 打包](https://docs.avaloniaui.net/docs/deployment/macos) · [.NET macOS 发布说明](https://learn.microsoft.com/en-us/dotnet/core/deploying/macos)
 
 本次验证环境包括 Windows 和 Ubuntu 24.04 x64 的 WSL2/WSLg。Linux 已覆盖自动化回归、窗口中文绘制、主题图标、布局恢复及 Secret Service 的合成账户加密。裸机 GPU、其他发行版、桌面集成、真实在线账户和游戏启动仍需在目标桌面验收。[Linux 验证说明](31-linux-trial.md#本次-linux-验证范围)
 

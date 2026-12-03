@@ -8,13 +8,13 @@ Wonder 是一款面向 Minecraft Java 版的独立桌面启动器。你可以把
 
 ## 下载哪个文件
 
-| 使用环境 | 标准版 | 轻量版 |
+| 使用环境 | 便携版（自带 .NET） | 轻量版（按需下载 .NET） |
 | --- | --- | --- |
 | Windows x64 | 双击 `Wonder-0.9.0-win-x64.exe` | 双击 `Wonder-0.9.0-win-x64-lightweight.exe` |
 | Linux x64 | 为 `Wonder-0.9.0-linux-x64` 添加执行权限后运行 | 为 `Wonder-0.9.0-linux-x64-lightweight` 添加执行权限后运行 |
 | macOS Intel / Apple Silicon | 从源码构建对应架构的 `.app`，在 Mac 上完成本地签名后试用 | — |
 
-标准版自带 .NET 运行时，适合首次离线使用。轻量版提供相同功能。首次打开时，它会查找兼容的 .NET 10 x64；缺少时自动从微软下载，校验 SHA-512 后安装到当前用户目录，再打开 Wonder。整个过程使用普通用户权限。更新时退出 Wonder，将新版应用放回原来的 `WonderData/` 旁。Linux 需要图形桌面，保存账户还需要已解锁的系统密钥环。[原生发行说明](Guides/32-native-cross-platform.md) · [Linux 帮助](Guides/31-linux-trial.md) · [轻量版帮助](Guides/37-lightweight-distribution.md)
+便携版自带 .NET 运行时，适合首次离线使用。轻量版提供相同功能。首次打开时，它会查找兼容的 .NET 10 x64；缺少时自动从微软下载，校验 SHA-512 后安装到当前用户目录，再打开 Wonder。整个过程使用普通用户权限。更新时退出 Wonder，将新版应用放回原来的 `WonderData/` 旁。Linux 需要图形桌面，保存账户还需要已解锁的系统密钥环。[原生发行说明](Guides/32-native-cross-platform.md) · [Linux 帮助](Guides/31-linux-trial.md) · [轻量版帮助](Guides/37-lightweight-distribution.md)
 
 首次打开 Wonder，点击左上角 **WONDER → 组件库**。从「下载」安装游戏，或从「实例管理」添加已有游戏目录。接着在「账户管理」选择身份，点击「启动游戏」。[完整启动步骤与常见问题](Wonder.md)
 
@@ -43,7 +43,7 @@ dotnet run --project src/Wonder.Desktop/Wonder.Desktop.csproj
 
 ### 三端原生发行
 
-发布需要 PowerShell 7.4 或更高版本。以下命令生成 Windows x64 标准版。
+发布需要 PowerShell 7.4 或更高版本。以下命令生成 Windows x64 便携版。
 
 ```powershell
 pwsh -File packaging/Wonder.Publish.ps1 -Runtime win-x64
@@ -51,7 +51,7 @@ pwsh -File packaging/Wonder.Publish.ps1 -Runtime win-x64
 
 其他目标使用 `linux-x64`、`osx-x64` 或 `osx-arm64`。省略 `-Runtime` 可一次构建四个目标。脚本会在 `artifacts/` 生成应用产物、该版本的源码包和 SHA-256 校验清单。Windows 本地发行目录为 `artifacts/Wonder-win-x64/`，macOS 两种架构的目录中各有一份 `Wonder Launcher.app`。[各平台的构建、签名与试用](Guides/32-native-cross-platform.md)
 
-### 标准版与轻量版一并发布
+### 便携版与轻量版一并发布
 
 准备 .NET 10 SDK、PowerShell 7.4+ 和 Go 1.23 或更高版本。在源码根目录运行以下命令，让 Windows 和 Linux 的两种发行文件使用同一份源码快照。
 

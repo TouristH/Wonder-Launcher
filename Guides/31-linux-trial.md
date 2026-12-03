@@ -29,7 +29,7 @@ sudo apt install ca-certificates libc6 libgcc-s1 libgssapi-krb5-2 \
 sha256sum --ignore-missing -c Wonder-0.9.0-SHA256SUMS
 ```
 
-**标准版**是自带 .NET 运行时的单文件，赋予执行权限后直接启动。重新复制或下载应用后，若执行权限丢失，可再次执行第一条命令。
+**便携版**是自带 .NET 运行时的单文件，赋予执行权限后直接启动。重新复制或下载应用后，若执行权限丢失，可再次执行第一条命令。
 
 ```bash
 chmod +x Wonder-0.9.0-linux-x64
@@ -65,7 +65,7 @@ dotnet build Wonder.slnx -c Release
 pwsh -File packaging/Wonder.Publish.ps1 -Runtime linux-x64
 ```
 
-脚本创建统一源码快照并发布所选目标。标准版应用为 `artifacts/Wonder-0.9.0-linux-x64`，工作目录为 `artifacts/Wonder-linux-x64/`。追加 `-IncludeLightweight` 可同时制作轻量包。省略 `-Runtime` 时脚本构建全部原生目标。[三端发行说明](32-native-cross-platform.md)
+脚本创建统一源码快照并发布所选目标。便携版应用为 `artifacts/Wonder-0.9.0-linux-x64`，工作目录为 `artifacts/Wonder-linux-x64/`。追加 `-IncludeLightweight` 可同时制作轻量包。省略 `-Runtime` 时脚本构建全部原生目标。[三端发行说明](32-native-cross-platform.md)
 
 `artifacts/` 中的源码包包含对应源码、构建与发布材料、公开文档和适用的项目与第三方许可、版权及通知。快照排除游戏、账户、测试数据、探针、编译缓存和 Git 历史。校验清单列出本次实际生成的应用和源码包。分发时应提供与二进制匹配的对应源码和必要声明。[项目许可](../LICENSE) · [附加条款](../ADDITIONAL_TERMS.md)
 

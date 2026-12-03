@@ -1,8 +1,8 @@
-# 选择标准版或轻量版
+# 选择便携版或轻量版
 
-Windows 和 Linux x64 均可下载一个文件直接启动 Wonder。标准版内置 .NET，适合首次离线打开。轻量版文件较小，第一次打开时会检查本机是否已有兼容的 .NET 10 x64；若缺少，自动从微软下载运行库。两个版本提供相同的启动器功能。
+Windows 和 Linux x64 均可下载一个文件直接启动 Wonder。便携版内置 .NET，适合首次离线打开。轻量版文件较小，第一次打开时会检查本机是否已有兼容的 .NET 10 x64；若缺少，自动从微软下载运行库。两个版本提供相同的启动器功能。
 
-| 系统 | 标准版 | 轻量版 |
+| 系统 | 便携版（自带 .NET） | 轻量版（按需下载 .NET） |
 | --- | --- | --- |
 | Windows x64 | `Wonder-0.9.0-win-x64.exe` | `Wonder-0.9.0-win-x64-lightweight.exe` |
 | Linux x64 | `Wonder-0.9.0-linux-x64` | `Wonder-0.9.0-linux-x64-lightweight` |
@@ -35,7 +35,7 @@ chmod +x Wonder-0.9.0-linux-x64-lightweight
 
 | 情况 | 操作 |
 | --- | --- |
-| 第一次使用且无网络 | 已安装兼容的 .NET 10 x64 时，可直接运行轻量版。未安装时可使用自带 .NET 的标准版。 |
+| 第一次使用且无网络 | 已安装兼容的 .NET 10 x64 时，可直接运行轻量版。未安装时可使用自带 .NET 的便携版。 |
 | 下载失败或校验不通过 | 查看启动窗口或终端里的错误，检查网络连接、磁盘空间与用户缓存目录的写入权限，然后重新运行同一文件。 |
 | 希望释放缓存空间 | 退出使用该缓存的 Wonder 副本后，可清理上表的应用缓存。若同时移除私有运行库，且系统缺少兼容版本，下次启动会重新下载。保留应用旁的 `WonderData/`。 |
 
@@ -43,7 +43,7 @@ chmod +x Wonder-0.9.0-linux-x64-lightweight
 
 ## 从源码构建
 
-自行构建轻量版需要 .NET 10 SDK、PowerShell 7.4+ 和 Go 1.23 或更高版本。确认终端能运行 `go version`，在源码根目录执行以下命令，即可从同一份快照生成 Windows/Linux 的标准版、轻量版、对应源码与校验清单。
+自行构建轻量版需要 .NET 10 SDK、PowerShell 7.4+ 和 Go 1.23 或更高版本。确认终端能运行 `go version`，在源码根目录执行以下命令，即可从同一份快照生成 Windows/Linux 的便携版、轻量版、对应源码与校验清单。
 
 ```powershell
 & ./packaging/Wonder.Publish.ps1 -Runtime @('win-x64','linux-x64') -IncludeLightweight

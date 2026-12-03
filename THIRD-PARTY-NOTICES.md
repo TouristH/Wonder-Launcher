@@ -16,7 +16,7 @@
 | [Three.js](https://github.com/mrdoob/three.js/tree/r180) | r180 | MIT；随源码和工作台资源附带原许可 |
 | WebView2 SDK 的 Core 与 Windows 加载器 | 1.0.4314.35 | Microsoft BSD 3-Clause；附原 LICENSE 和 NOTICE。浏览器运行时使用系统安装版本，不随包分发 |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 0.94.1 | MIT |
-| [.NET runtime](https://github.com/dotnet/runtime) | 0.9.0 Windows/Linux 标准版打包 10.0.15；轻量版缺失时下载 10.0.15 | MIT 及其第三方声明；系统安装的 SDK 不属于本项目原创代码 |
+| [.NET runtime](https://github.com/dotnet/runtime) | 0.9.0 Windows/Linux 便携版打包 10.0.15；轻量版缺失时下载 10.0.15 | MIT 及其第三方声明；系统安装的 SDK 不属于本项目原创代码 |
 | Go 运行时与标准库 | Windows/Linux 轻量版的原生入口 | BSD 3-Clause，Copyright 2009 The Go Authors。[包内原文](ThirdPartyLicenses/Go-LICENSE.txt) · [Go 官方许可证](https://go.dev/LICENSE) |
 
 ## 第三方认证运行时组件

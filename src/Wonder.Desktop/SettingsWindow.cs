@@ -5,11 +5,14 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Wonder.Application;
 using Wonder.Core;
+using Wonder.UI;
+using Wonder.UI.Avalonia;
 using Wonder.Workspace;
 using ResourceProvider = Wonder.Core.ResourceProvider;
 
@@ -17,12 +20,17 @@ namespace Wonder.Desktop;
 
 internal sealed class SettingsWindow : ToolWindow
 {
+    internal static readonly string[] ThemeNames = ["跟随系统", "深色", "浅色"];
+    internal static readonly string[] AccentNames = ["薄荷绿", "晴空蓝", "琥珀金", "蔷薇粉"];
+    internal static readonly string[] StyleNames = ["磨砂玻璃", "扁平纯色"];
     private LauncherSettings _settings;
     private bool _updating;
     private readonly Action<LauncherSettings> _change;
     private readonly StackPanel _editor;
     private readonly ComboBox _theme;
     private readonly ComboBox _interfaceStyle;
+    private readonly ComboBox _motionMode;
+    private readonly Slider _motionSpeed;
     private readonly ComboBox _accent;
     private readonly ComboBox _downloadSource;
     private readonly ComboBox? _resourceProvider;
@@ -33,9 +41,10 @@ internal sealed class SettingsWindow : ToolWindow
     private readonly ComboBox _startupLogoAnimation;
     private StartupLogoPreviewWindow? _startupLogoPreview;
     private readonly Slider _padding, _componentScale, _hold, _extent, _closeDelay;
-    private readonly TextBlock _status, _error, _resetDescription;
+    private readonly StatusTextBlock _status;
+    private readonly TextBlock _error, _resetDescription;
     private readonly Border _errorBanner, _confirmation;
-    private readonly List<Button> _categoryButtons = [];
+    private readonly List<NavigationCardButton> _categoryButtons = [];
     private readonly StackPanel _personalizationPage;
     private readonly StackPanel _launcherPage;
     private readonly Control _gamePage;
@@ -57,8 +66,7 @@ internal sealed class SettingsWindow : ToolWindow
         MinWidth = 800;
         MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Palette.Background;
-        Foreground = Palette.Text;
+        PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         var heading = new StackPanel { Margin = new Thickness(24, 24, 24, 20), Spacing = 6 };
@@ -73,16 +81,15 @@ internal sealed class SettingsWindow : ToolWindow
         for (var index = 0; index < titles.Length; index++)
         {
             var category = index;
-            var button = PageStyles.CardButton(titles[index], titles[index], descriptions[index], null, () => SelectCategory(category));
+            var button = new NavigationCardButton(WonderMotion.Clock, titles[index], titles[index], descriptions[index], null, () => SelectCategory(category));
             _categoryButtons.Add(button); navigation.Children.Add(button);
         }
         columns.Children.Add(navigation);
         var body = new StackPanel { Margin = new Thickness(0, 0, 0, 24), Spacing = 18 };
-        _pageTitle = new TextBlock { FontSize = 23, FontWeight = FontWeight.SemiBold };
+        _pageTitle = PageStyles.PageTitle("");
         _pageDescription = PageStyles.Hint("");
         body.Children.Add(_pageTitle); body.Children.Add(_pageDescription);
-        _error = PageStyles.Hint("");
-        _error.Foreground = Palette.Error;
+        _error = PageStyles.Error();
         _error.Name = "SettingsError";
         var errorStack = new StackPanel { Spacing = 12 };
         errorStack.Children.Add(_error);
@@ -90,7 +97,7 @@ internal sealed class SettingsWindow : ToolWindow
         AutomationProperties.SetName(retryButton, "重试设置存储");
         retryButton.Click += (_, _) => retry();
         errorStack.Children.Add(retryButton);
-        _errorBanner = Card(errorStack);
+        _errorBanner = PageStyles.Card(errorStack);
         _errorBanner.BorderBrush = Palette.Error;
         _errorBanner.IsVisible = false;
         body.Children.Add(_errorBanner);
@@ -107,23 +114,33 @@ internal sealed class SettingsWindow : ToolWindow
             _gameFooter = gameEditor.Footer;
             Closed += (_, _) => gameEditor.Dispose();
         }
-        else { _gamePage = Card(PageStyles.Hint("游戏实例服务尚未就绪。")); _gameFooter = new Border(); }
+        else { _gamePage = PageStyles.Card(PageStyles.Hint("游戏实例服务尚未就绪。")); _gameFooter = new Border(); }
         body.Children.Add(_gamePage);
 
         var appearance = Section("外观", "整个启动器共用一套外观，包括已打开的组件窗口。");
-        _theme = Choice("主题", ["跟随系统", "深色", "浅色"]);
+        _theme = Choice("主题", ThemeNames);
         _theme.SelectionChanged += (_, _) => Change(_settings with { Theme = (LauncherTheme)_theme.SelectedIndex });
         appearance.Children.Add(ChoiceRow("主题", _theme));
-        _interfaceStyle = Choice("界面风格", ["磨砂玻璃", "扁平纯色"]);
+        _interfaceStyle = Choice("界面风格", StyleNames);
+        _interfaceStyle.ItemTemplate = new FuncDataTemplate<string>((label, _) => StyleChoice(label, label == StyleNames[(int)InterfaceStyle.FrostedGlass]));
         _interfaceStyle.SelectionChanged += (_, _) =>
         {
             if (_interfaceStyle.SelectedIndex >= 0)
                 Change(_settings with { InterfaceStyle = (InterfaceStyle)_interfaceStyle.SelectedIndex });
         };
         appearance.Children.Add(ChoiceRow("界面风格", _interfaceStyle));
-        _accent = Choice("强调色", ["薄荷绿", "晴空蓝", "琥珀金", "蔷薇粉"]);
+        _accent = Choice("强调色", AccentNames);
         _accent.SelectionChanged += (_, _) => Change(_settings with { Accent = (AccentColor)_accent.SelectedIndex });
         appearance.Children.Add(ChoiceRow("强调色", _accent));
+        _motionMode = Choice("动效模式", ["标准", "减少动态", "关闭动画"]);
+        _motionMode.SelectionChanged += (_, _) =>
+        {
+            if (_motionMode.SelectedIndex >= 0)
+                Change(_settings with { MotionMode = (MotionMode)_motionMode.SelectedIndex });
+        };
+        appearance.Children.Add(ChoiceRow("动效模式", _motionMode));
+        _motionSpeed = Range(appearance, "动画速度", "控制工作区过渡、窗口和组件反馈的播放速度。100% 为原速。",
+            MotionPolicy.MinimumSpeedPercent, MotionPolicy.MaximumSpeedPercent, 10, "%", value => _settings with { MotionSpeedPercent = value });
         _showDailyStartupLogo = new ToggleSwitch { OnContent = "开启", OffContent = "关闭" };
         AutomationProperties.SetName(_showDailyStartupLogo, "每日首次启动显示 Logo");
         _showDailyStartupLogo.IsCheckedChanged += (_, _) => Change(_settings with { ShowDailyStartupLogo = _showDailyStartupLogo.IsChecked == true });
@@ -139,7 +156,7 @@ internal sealed class SettingsWindow : ToolWindow
         var compareStartup = PageStyles.Button("对比预览", "对比预览开场动画", OpenStartupLogoPreview);
         compareStartup.HorizontalAlignment = HorizontalAlignment.Left;
         appearance.Children.Add(compareStartup);
-        _personalizationPage.Children.Add(Card(appearance));
+        _personalizationPage.Children.Add(PageStyles.Card(appearance));
 
         var workspace = Section("工作区", "保留自由布置，让拖动更顺手。");
         _showAreaNumbers = new ToggleSwitch { OnContent = "开启", OffContent = "关闭" };
@@ -153,17 +170,17 @@ internal sealed class SettingsWindow : ToolWindow
         workspace.Children.Add(PageStyles.Hint("以功能区坐标原点划分 20 DIP 方格，随组件整体大小缩放；拖放时对齐组件边缘，现有位置保持不变。特殊自由拖动组件可不吸附。"));
         _componentScale = Range(workspace, "组件整体大小", "统一缩放桌面与侧边栏中的组件内容；100% 为原始大小", 50, 200, 10, "%", value => _settings with { ComponentScalePercent = value });
         _padding = Range(workspace, "工作区留白", "功能区与窗口边缘之间的距离", 0, 40, 2, "DIP", value => _settings with { WorkspacePadding = value });
-        _personalizationPage.Children.Add(Card(workspace));
+        _personalizationPage.Children.Add(PageStyles.Card(workspace));
         var interaction = Section("工作区交互", "调整组件和功能区的移动手感。");
         _hold = Range(interaction, "长按拖动时间", "短按打开组件，长按后移动组件或功能区",
             LauncherSettings.MinimumHoldDelayMilliseconds, LauncherSettings.MaximumHoldDelayMilliseconds, 10, "ms",
             value => _settings with { HoldDelayMilliseconds = value });
-        _personalizationPage.Children.Add(Card(interaction));
+        _personalizationPage.Children.Add(PageStyles.Card(interaction));
 
         var sidebar = Section("侧边栏", "悬停展开，离开后自动收起。");
         _extent = Range(sidebar, "侧边栏展开尺寸", "左右侧栏为宽度，上下侧栏为高度；空间不足时自动缩小", 200, 600, 20, "DIP", value => _settings with { SidebarExtent = value });
         _closeDelay = Range(sidebar, "侧边栏收起延迟", "移出侧栏后等待多久收起，拖动期间保持展开", 100, 1000, 20, "ms", value => _settings with { SidebarCloseDelayMilliseconds = value });
-        _personalizationPage.Children.Add(Card(sidebar));
+        _personalizationPage.Children.Add(PageStyles.Card(sidebar));
 
         var downloads = Section("下载与网络", "新下载和列表刷新使用当前策略；进行中的任务保留开始时的设置。");
         _downloadSource = Choice("下载源", ["自动（镜像优先）", "官方源", "BMCLAPI 镜像"]);
@@ -183,7 +200,7 @@ internal sealed class SettingsWindow : ToolWindow
         _downloadFiles = Range(downloads, "并发文件数", "同时传输的游戏依赖与资源文件数量", 1, 32, 1, "个", value => _settings with { ConcurrentDownloads = value });
         _downloadConnections = Range(downloads, "单文件连接数", "大文件支持分段时使用多个连接；服务器不支持时自动降级", 1, 16, 1, "个", value => _settings with { DownloadConnections = value });
         _downloadRetries = Range(downloads, "失败重试次数", "连接或校验失败后自动重试的次数", 0, 8, 1, "次", value => _settings with { DownloadRetries = value });
-        _launcherPage.Children.Add(Card(downloads));
+        _launcherPage.Children.Add(PageStyles.Card(downloads));
 
         var storage = new StackPanel { Spacing = 8 };
         storage.Children.Add(PageStyles.Hint("设置仅保存在此设备。恢复默认设置不会清空功能区和快捷方式。"));
@@ -206,13 +223,13 @@ internal sealed class SettingsWindow : ToolWindow
         confirmActions.Children.Add(confirm);
         confirmActions.Children.Add(cancel);
         confirmation.Children.Add(confirmActions);
-        _confirmation = Card(confirmation);
+        _confirmation = PageStyles.Card(confirmation);
         _confirmation.IsVisible = false;
         confirm.Click += (_, _) => { _confirmation.IsVisible = false; reset(); };
         cancel.Click += (_, _) => _confirmation.IsVisible = false;
         footer.Children.Add(_confirmation);
         var footerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        _status = new TextBlock { Name = "SettingsStatus", FontSize = 12, Foreground = Palette.Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 16, 0) };
+        _status = new StatusTextBlock { Name = "SettingsStatus", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         footerRow.Children.Add(_status);
         var restore = new Button { Content = "恢复默认设置" };
         AutomationProperties.SetName(restore, "恢复默认设置");
@@ -247,6 +264,9 @@ internal sealed class SettingsWindow : ToolWindow
             _theme.SelectedIndex = (int)settings.Theme;
             _interfaceStyle.SelectedIndex = (int)settings.InterfaceStyle;
             _accent.SelectedIndex = (int)settings.Accent;
+            _motionMode.SelectedIndex = (int)settings.MotionMode;
+            _motionSpeed.Value = settings.MotionSpeedPercent;
+            _motionSpeed.IsEnabled = settings.MotionMode != MotionMode.Off;
             _showDailyStartupLogo.IsChecked = settings.ShowDailyStartupLogo;
             _startupLogoAnimation.SelectedIndex = (int)settings.StartupLogoAnimation;
             _startupLogoPreview?.SetSelected(settings.StartupLogoAnimation);
@@ -273,7 +293,7 @@ internal sealed class SettingsWindow : ToolWindow
         _error.Text = error;
         _editor.IsEnabled = !readBlocked;
         _status.Text = error == null ? "已应用 · 更改自动保存在此设备" : readBlocked ? "读取失败 · 原文件已保留" : "已应用到当前会话 · 尚未保存";
-        _status.Foreground = error == null ? Palette.Muted : Palette.Error;
+        _status.IsError = error is not null;
         _resetDescription.Text = readBlocked
             ? "恢复默认设置将覆盖无法读取的设置文件。功能区和快捷方式保持原样。"
             : "将外观、交互和下载参数恢复为默认值。功能区和快捷方式保持原样。";
@@ -363,7 +383,7 @@ internal sealed class SettingsWindow : ToolWindow
         _confirmation.IsVisible = false;
         _pageTitle.Text = index switch { 1 => "游戏全局设置", 2 => "启动器设置", _ => "个性化设置" };
         _pageDescription.Text = index == 1 ? "为所有实例设置共同的启动偏好，保存后在下次启动时生效。" : "更改立即生效，并自动保存在此设备。";
-        for (var i = 0; i < _categoryButtons.Count; i++) PageStyles.SetSelected(_categoryButtons[i], i == index);
+        for (var i = 0; i < _categoryButtons.Count; i++) _categoryButtons[i].Selected = i == index;
         _scroll.Offset = default;
     }
 
@@ -409,6 +429,28 @@ internal sealed class SettingsWindow : ToolWindow
         return control;
     }
 
+    private static Control StyleChoice(string label, bool glass)
+    {
+        var sample = new WonderThemeScope { GlassOverride = glass };
+        sample.Child = new Border
+        {
+            Width = 28, Height = 18, CornerRadius = new CornerRadius(4),
+            BorderBrush = sample.Palette.Materials.GlassRim, BorderThickness = new Thickness(1),
+            Background = sample.Palette.Materials.FrostedPanel,
+            Child = new Border
+            {
+                Margin = new Thickness(3), CornerRadius = new CornerRadius(2),
+                Background = sample.Palette.Materials.GlassFace,
+                BorderBrush = sample.Palette.Materials.ActiveGlassRim, BorderThickness = new Thickness(1)
+            }
+        };
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children = { sample, new HoverScrollTextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } }
+        };
+    }
+
     private static Grid ChoiceRow(string title, Control choice)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
@@ -428,5 +470,4 @@ internal sealed class SettingsWindow : ToolWindow
         return stack;
     }
 
-    private static Border Card(Control content) => PageStyles.Card(content);
 }

@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         else if (status.SavedRevision >= _workspaceRevision)
         {
             _error = null;
-            if (_workspace.Document.Version == 2) _workspace.Document.Version = 3;
+            _workspace.Document.Version = _workspace.Document.StorageVersion;
         }
         UpdateStorageStatus();
     }
@@ -100,6 +100,7 @@ public sealed partial class MainWindow
             if (!_waitingToClose) _downloads.CancelShutdown();
             return;
         }
+        _instances.CancelPreparation();
         if (_forceClose) return;
         if (_waitingToClose) { args.Cancel = true; return; }
 

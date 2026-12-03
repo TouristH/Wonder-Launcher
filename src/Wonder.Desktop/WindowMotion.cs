@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Threading;
+using Wonder.UI;
+using Wonder.UI.Avalonia;
 
 namespace Wonder.Desktop;
 
 internal sealed class WindowMotion
 {
-    private const double DurationMilliseconds = 160;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
-    private readonly Stopwatch _clock = new();
+    private static readonly MotionPreset Entrance = new(TimeSpan.FromMilliseconds(160), MotionEasing.CubicOut);
+    private static readonly MotionPreset Exit = new(TimeSpan.FromMilliseconds(160), MotionEasing.QuadraticIn);
+    private readonly MotionChannel _channel = WonderMotion.CreateChannel();
     private readonly ScaleTransform _scale = new();
     private readonly Control _surface;
     private IDisposable? _transform;
     private IDisposable? _inputLock;
     private readonly double _opacity;
-    private double _amount = 1, _from, _to;
-    private Action? _finished;
+    private double _amount = 1;
 
     // Animate the window's presenter. Its content can keep its own transforms and opacity.
     internal WindowMotion(Control surface)
     {
         _surface = surface;
         _opacity = surface.Opacity;
-        _timer.Tick += (_, _) => Tick();
     }
 
     internal static bool Enabled => WonderMaterials.IsGlass &&
@@ -51,26 +49,18 @@ internal sealed class WindowMotion
 
     private void Start(double to, Action? finished)
     {
-        _from = _amount;
-        _to = to;
-        _finished = finished;
+        var from = _amount;
         if (_surface.RenderTransform is null)
             _transform = _surface.SetValue(Visual.RenderTransformProperty, _scale, BindingPriority.Animation);
-        Apply();
-        _clock.Restart();
-        _timer.Start();
-    }
-
-    private void Tick()
-    {
-        var elapsed = WonderMaterials.IsGlass ? Math.Min(1, _clock.Elapsed.TotalMilliseconds / DurationMilliseconds) : 1;
-        var progress = _to > _from ? 1 - Math.Pow(1 - elapsed, 3) : elapsed * elapsed;
-        _amount = _from + (_to - _from) * progress;
-        Apply();
-        if (elapsed < 1) return;
-        var finished = _finished;
-        Stop();
-        finished?.Invoke();
+        _channel.Play(to > from ? Entrance : Exit, progress =>
+        {
+            _amount = from + (to - from) * progress;
+            Apply();
+        }, () =>
+        {
+            Stop();
+            finished?.Invoke();
+        }, static () => WonderMaterials.IsGlass);
     }
 
     private void Apply()
@@ -81,9 +71,7 @@ internal sealed class WindowMotion
 
     internal void Stop()
     {
-        _timer.Stop();
-        _clock.Reset();
-        _finished = null;
+        _channel.Cancel();
         _amount = 1;
         _surface.SetCurrentValue(Visual.OpacityProperty, _opacity);
         _transform?.Dispose();

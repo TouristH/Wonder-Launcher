@@ -1,21 +1,21 @@
 # 三个平台的原生发行包
 
-Wonder Launcher 0.8.0 的桌面、功能区、组件、账户、实例与启动计划共用 `Wonder.slnx` 和 `src/Wonder.*`。应用使用 .NET 10 与 Avalonia，分别以 Windows PE、Linux ELF 和 macOS Mach-O 启动。运行游戏时仍须准备适配本机的 Java 和 Minecraft 原生库。
+Wonder Launcher 0.9.0 的桌面、功能区、组件、账户、实例与启动计划共用 `Wonder.slnx` 和 `src/Wonder.*`。应用使用 .NET 10 与 Avalonia，分别以 Windows PE、Linux ELF 和 macOS Mach-O 启动。运行游戏时仍须准备适配本机的 Java 和 Minecraft 原生库。
 
 ## 应用与源码
 
-| 目标 | 0.8.0 应用文件 | 启动方法 |
+| 目标 | 0.9.0 应用文件 | 启动方法 |
 | --- | --- | --- |
-| Windows x64 标准版 | `Wonder-0.8.0-win-x64.exe` | 双击 EXE |
-| Windows x64 轻量版 | `Wonder-0.8.0-win-x64-lightweight.zip` | 完整解压后运行 `Wonder.cmd` |
-| Linux x64 标准版 | `Wonder-0.8.0-linux-x64` | 赋予执行权限后运行 `./Wonder-0.8.0-linux-x64` |
-| Linux x64 轻量版 | `Wonder-0.8.0-linux-x64-lightweight.tar.gz` | 完整解压后运行 `./Wonder.sh` |
-| macOS Intel 本地试发行 | `Wonder-0.8.0-osx-x64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
-| macOS Apple Silicon 本地试发行 | `Wonder-0.8.0-osx-arm64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
+| Windows x64 标准版 | `Wonder-0.9.0-win-x64.exe` | 双击 EXE |
+| Windows x64 轻量版 | `Wonder-0.9.0-win-x64-lightweight.exe` | 双击 EXE |
+| Linux x64 标准版 | `Wonder-0.9.0-linux-x64` | 赋予执行权限后运行 `./Wonder-0.9.0-linux-x64` |
+| Linux x64 轻量版 | `Wonder-0.9.0-linux-x64-lightweight` | 赋予执行权限后运行 `./Wonder-0.9.0-linux-x64-lightweight` |
+| macOS Intel 本地试发行 | `Wonder-0.9.0-osx-x64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
+| macOS Apple Silicon 本地试发行 | `Wonder-0.9.0-osx-arm64-preview.tar.gz` | 解压后打开 `Wonder Launcher.app` |
 
-0.8.0 面向用户的发行范围为 Windows/Linux 标准版和轻量版。标准版在单文件中自带 .NET，轻量版由脚本查找兼容运行库，缺少时经用户同意安装。Linux 需 X11 或 XWayland 会话。macOS 两个架构的包用于本地试用。[标准版与轻量版](37-lightweight-distribution.md) · [Linux 安装说明](31-linux-trial.md)
+0.9.0 为 Windows/Linux x64 分别提供标准版和轻量版单文件。标准版自带 .NET。轻量版会查找可用的 .NET 10 x64；缺少时，自动下载固定版本的微软运行库，校验 SHA-512 后安装到当前用户目录。Linux 需 X11 或 XWayland 会话。macOS 两个架构的包用于本地试用。[标准版与轻量版](37-lightweight-distribution.md) · [Linux 安装说明](31-linux-trial.md)
 
-各目标共享 `Wonder-0.8.0-source.tar.gz`，其中包含对应源码、构建与发布材料、公开文档及适用的项目和第三方许可、版权与通知。`Wonder-0.8.0-SHA256SUMS` 给出相应产物的 SHA-256。分发应用时请提供同一快照的源码和适用通知。
+各目标共享 `Wonder-0.9.0-source.tar.gz`，其中包含对应源码、构建与发布材料、公开文档及适用的项目和第三方许可、版权与通知。`Wonder-0.9.0-SHA256SUMS` 给出相应产物的 SHA-256。分发应用时请提供同一快照的源码和适用通知。
 
 ## Windows x64 可选最小版
 
@@ -25,7 +25,7 @@ Wonder Launcher 0.8.0 的桌面、功能区、组件、账户、实例与启动�
 pwsh -File packaging/Wonder.PublishMinimal.ps1
 ```
 
-1. 取出 `artifacts/Wonder-0.8.0-win-x64-minimal.exe` 和 `artifacts/Wonder-0.8.0-win-x64-minimal.dependencies.json`。
+1. 取出 `artifacts/Wonder-0.9.0-win-x64-minimal.exe` 和 `artifacts/Wonder-0.9.0-win-x64-minimal.dependencies.json`。
 2. 在系统安装 **.NET 10 x64 Runtime**。
 3. 按 JSON 清单将 Avalonia、SkiaSharp、HarfBuzz 等托管与原生 DLL 放在最小版 EXE 旁，再启动应用。
 
@@ -42,8 +42,8 @@ pwsh -File packaging/Wonder.PublishMinimal.ps1 -PrepareDependencies
 在本地构建清单中核对压缩包的 SHA-256。若只取了其中一个包，可用 `shasum -a 256 文件名` 单独核对，再在当前用户可写的目录中解压。以下以 Apple Silicon 且拥有完整清单所列文件为例。
 
 ```bash
-shasum -a 256 -c Wonder-0.8.0-SHA256SUMS
-tar -xzf Wonder-0.8.0-osx-arm64-preview.tar.gz
+shasum -a 256 -c Wonder-0.9.0-SHA256SUMS
+tar -xzf Wonder-0.9.0-osx-arm64-preview.tar.gz
 cd Wonder-osx-arm64
 ./sign-Wonder-macos.sh
 open "Wonder Launcher.app"
@@ -67,7 +67,7 @@ Wonder 使用本地数据目录，尚无云同步。每个目录同时由一个�
 
 ## 构建与验收
 
-需要 .NET 10 SDK 和 PowerShell 7.4+。从源码根目录运行：
+需要 .NET 10 SDK 和 PowerShell 7.4+。同时生成轻量版时，还需安装 Go 1.23 或更高版本，并确保可以在终端运行 `go version`。从源码根目录运行以下命令。
 
 ```powershell
 pwsh -File packaging/Wonder.Publish.ps1

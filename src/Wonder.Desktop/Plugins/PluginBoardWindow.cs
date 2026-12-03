@@ -38,6 +38,8 @@ internal sealed class PluginBoardWindow : Window
 
 internal sealed class PluginBoardView : UserControl, IDisposable
 {
+    internal static readonly AttachedProperty<bool> HostVisibleProperty =
+        AvaloniaProperty.RegisterAttached<PluginBoardView, Control, bool>("HostVisible", true, inherits: true);
     private readonly PluginBoardRegistration _board;
     private readonly StackPanel _surface = new() { Spacing = 12, Margin = new Thickness(22, 8) };
     private readonly TextBlock _caption = Text("", 15);
@@ -49,6 +51,10 @@ internal sealed class PluginBoardView : UserControl, IDisposable
     private (PluginBoardAction Action, Point Point, PointerPressedEventArgs Press)? _drag;
     private string? _escapeAction;
     private bool _opened;
+    private bool _disposed;
+    private bool _presented;
+    private bool _inViewport;
+    private Visual[] _owners = [];
     private PluginBoardFrame? _frame;
     private PluginBoardSpaceView? _space;
     private PluginBoardView? _companion;
@@ -108,6 +114,7 @@ internal sealed class PluginBoardView : UserControl, IDisposable
         };
         _timer.Tick += (_, _) => Run(() =>
         {
+            if (!_presented) return;
             _board.ObserveActivity?.Invoke(TopLevel.GetTopLevel(this) is Window { IsActive: true } &&
                 (IsKeyboardFocusWithin || _space is { IsVisible: true, HasViewportFocus: true }),
                 _space is { IsVisible: true } && _space.ConsumeMovement());
@@ -117,9 +124,62 @@ internal sealed class PluginBoardView : UserControl, IDisposable
             _caption.Text = caption.Text;
             _caption.Opacity = double.IsFinite(caption.Opacity) ? Math.Clamp(caption.Opacity, 0, 1) : 0;
         });
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (_disposed) return;
+            _owners = this.GetVisualAncestors().Prepend(this).ToArray();
+            foreach (var owner in _owners) owner.PropertyChanged += VisibilityChanged;
+            UpdatePresentation();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            UnsubscribeVisibility();
+            _inViewport = false;
+            UpdatePresentation();
+        };
+        EffectiveViewportChanged += (_, args) =>
+        {
+            _inViewport = args.EffectiveViewport.Intersects(new Rect(Bounds.Size));
+            UpdatePresentation();
+        };
         AddHandler(PointerReleasedEvent, (_, _) => _drag = null, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, StartDrag, RoutingStrategies.Tunnel);
     }
+
+    private void UnsubscribeVisibility()
+    {
+        foreach (var owner in _owners) owner.PropertyChanged -= VisibilityChanged;
+        _owners = [];
+    }
+
+    private void VisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == IsVisibleProperty || args.Property == Window.WindowStateProperty ||
+            (ReferenceEquals(sender, this) && args.Property == HostVisibleProperty))
+            UpdatePresentation();
+    }
+
+    private void UpdatePresentation()
+    {
+        var visible = _opened && _inViewport && GetValue(HostVisibleProperty) && _owners.Length > 0 &&
+            _owners.All(owner => owner.IsVisible) && TopLevel.GetTopLevel(this) is not Window { WindowState: WindowState.Minimized };
+        if (_presented == visible) return;
+        _presented = visible;
+        UpdateSpaceVisibility();
+        if (visible)
+        {
+            if (_board.GetCaption is not null || _board.Read is not null || _board.ObserveActivity is not null ||
+                _board.Companions.Any(item => item.TakeOpenRequest is not null)) _timer.Start();
+        }
+        else
+        {
+            _timer.Stop();
+            _drag = null;
+            Run(() => _board.ObserveActivity?.Invoke(false, false));
+        }
+    }
+
+    private void UpdateSpaceVisibility() => _space?.SetPresentationVisible(_presented && _space.IsVisible);
 
     private void Pause()
     {
@@ -131,23 +191,25 @@ internal sealed class PluginBoardView : UserControl, IDisposable
 
     internal void Open() => Run(() =>
     {
-        if (_opened) return;
+        if (_opened || _disposed) return;
         var frame = _board.Open();
         _opened = true;
         Render(frame, null);
         if (_viewportState.InSpace && frame.Space is { } space && PluginBoardSpaceView.Available) ShowSpace(space);
-        if (_board.GetCaption is not null || _board.Read is not null || _board.Companions.Any(item => item.TakeOpenRequest is not null)) _timer.Start();
+        UpdatePresentation();
     });
 
     public void Dispose()
     {
-        _timer.Stop();
+        if (_disposed) return;
+        _disposed = true;
+        UnsubscribeVisibility();
+        if (!_opened) return;
+        _opened = false;
+        UpdatePresentation();
         _space?.Dispose();
         _companion?.Dispose();
         if (_transfer.Source == this) _transfer.Clear();
-        if (!_opened) return;
-        _opened = false;
-        Run(() => _board.ObserveActivity?.Invoke(false, false));
         Run(() => _board.Close?.Invoke());
     }
 
@@ -320,6 +382,7 @@ internal sealed class PluginBoardView : UserControl, IDisposable
 
         _returnToSpace = _space?.IsVisible == true;
         if (_space is not null) _space.IsVisible = false;
+        UpdateSpaceVisibility();
         _planar.IsVisible = false;
         _companion = new(companion);
         _companion.Dismissed += CloseCompanion;
@@ -335,6 +398,7 @@ internal sealed class PluginBoardView : UserControl, IDisposable
         _companion = null;
         if (_returnToSpace && _space is not null) _space.IsVisible = true;
         else _planar.IsVisible = true;
+        UpdateSpaceVisibility();
         _pause.Focus();
     }
 
@@ -347,6 +411,7 @@ internal sealed class PluginBoardView : UserControl, IDisposable
         }
         _space.Update(space);
         _space.IsVisible = true;
+        UpdateSpaceVisibility();
         _planar.IsVisible = false;
         _viewportState.InSpace = true;
     }
@@ -354,6 +419,7 @@ internal sealed class PluginBoardView : UserControl, IDisposable
     private void ShowPlanar()
     {
         if (_space is not null) _space.IsVisible = false;
+        UpdateSpaceVisibility();
         _planar.IsVisible = true;
         _viewportState.InSpace = false;
         _pause.Focus();

@@ -19,7 +19,8 @@ internal sealed partial class DownloadCenterWindow
     private TextBox _resourceQuery = null!, _resourceGame = null!, _packParent = null!, _packName = null!, _resourceFileDirectory = null!;
     private ComboBox _resourceProvider = null!, _resourceLoader = null!, _targetInstance = null!, _detailTargetInstance = null!, _resourceDownloadMode = null!;
     private TextBlock _resourceStatus = null!, _projectTitle = null!, _projectDescription = null!, _projectAuthor = null!, _projectCoverage = null!,
-        _versionDetails = null!, _installTargetDescription = null!, _selectedRelease = null!;
+        _versionDetails = null!, _installTargetDescription = null!;
+    private readonly StatusTextBlock _selectedRelease = new();
     private StackPanel _resourceResults = null!, _versionFamilies = null!, _versionGroups = null!;
     private Control _resourceDetails = null!, _packDestination = null!, _targetInstanceRow = null!, _detailTargetRow = null!, _resourceSearchPanel = null!, _resourcePaging = null!, _resourceFileDestination = null!;
     private Button _searchResources = null!, _browseCurseForge = null!, _previousResources = null!, _nextResources = null!,
@@ -38,7 +39,7 @@ internal sealed partial class DownloadCenterWindow
     private Vector _browseOffset;
     private static readonly string[] ResourceLoaderIds = ["", "fabric", "quilt", "forge", "neoforge"];
     private static readonly string[] ShaderLoaderIds = ["", "iris", "optifine", "canvas"];
-    private DownloadResourceKind ResourceKind => _page switch { 2 => DownloadResourceKind.Modpack, 3 => DownloadResourceKind.ResourcePack, 4 => DownloadResourceKind.Shader, _ => DownloadResourceKind.Mod };
+    private DownloadResourceKind ResourceKind => _page switch { 2 => DownloadResourceKind.Modpack, 3 => DownloadResourceKind.ResourcePack, 4 => DownloadResourceKind.Shader, DataPackPage => DownloadResourceKind.DataPack, _ => DownloadResourceKind.Mod };
     private ResourceProvider ActiveResourceProvider => _showCurseForge && _resourceProvider.SelectedIndex == 1 ? ResourceProvider.CurseForge : ResourceProvider.Modrinth;
 
     private Control BuildResourcesPage(ResourceProvider resourceProvider)
@@ -81,8 +82,9 @@ internal sealed partial class DownloadCenterWindow
         _resourcePaging = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _previousResources, _nextResources } };
         var providerField = Field("资源来源", _resourceProvider);
         providerField.IsVisible = _showCurseForge;
-        _resourceSearchPanel = PageStyles.Card(Stack(providerField, _targetInstanceRow, searchRow,
-            Field("Minecraft 版本筛选", _resourceGame), _resourceLoader, _resourceStatus, _browseCurseForge));
+        _managedResources = ActionButton("已安装项目与版本还原", () => UiOperation.Start(ShowManagedResourcesAsync, () => _closed));
+        _resourceSearchPanel = PageStyles.Card(Stack(providerField, _targetInstanceRow, _managedResources, searchRow,
+            Pair(BuildCategoryField(), Field("Minecraft 版本筛选", _resourceGame), "*,12,*"), _resourceLoader, _resourceStatus, _browseCurseForge));
         _resourceDetails = BuildResourceDetails();
         _resourceDetails.IsVisible = false;
         return Stack(_resourceSearchPanel, _resourceResults, _resourcePaging, _resourceDetails);
@@ -105,7 +107,7 @@ internal sealed partial class DownloadCenterWindow
         var category = ResourceKind switch
         {
             DownloadResourceKind.Modpack => "modpacks", DownloadResourceKind.ResourcePack => "texture-packs",
-            DownloadResourceKind.Shader => "shaders", _ => "mc-mods"
+            DownloadResourceKind.Shader => "shaders", DownloadResourceKind.DataPack => "data-packs", _ => "mc-mods"
         };
         var query = Uri.EscapeDataString(_resourceQuery.Text?.Trim() ?? "");
         return new Uri($"https://www.curseforge.com/minecraft/search?class={category}&search={query}");
@@ -137,13 +139,13 @@ internal sealed partial class DownloadCenterWindow
         Grid.SetColumn(overviewText, 2);
 
         _installTargetDescription = PageStyles.Hint("");
-        _selectedRelease = PageStyles.Hint("");
         _installResource = ActionButton("安装所选资源", () =>
         {
             if (_selectedProject is { Provider: ResourceProvider.CurseForge } project && _selectedResourceVersion is { Files.Count: 0 } version)
             {
                 if (TryGetResourcePageUri(project, version, out var uri)) UiOperation.Start(() => OpenResourcePageAsync(uri, "CurseForge 文件页"), () => _closed);
             }
+            else if (ResourceUpdateMode) UiOperation.Start(() => PreviewResourceChangeAsync(false), () => _closed);
             else QueueResource();
         });
         _installResource.IsEnabled = false;
@@ -164,7 +166,7 @@ internal sealed partial class DownloadCenterWindow
         _retryVersions = ActionButton("重试获取发布包", () => { if (_selectedProject is { } selected) UiOperation.Start(() => SelectProjectAsync(selected), () => _closed); });
         _retryVersions.IsVisible = false;
         return Stack(PageStyles.Card(Stack(back, overview)),
-            PageStyles.Card(Stack(PageStyles.SectionTitle("下载"), Pair(Field("下载方式", _resourceDownloadMode), destination, "190,12,*"),
+            PageStyles.Card(Stack(PageStyles.SectionTitle("下载"), Pair(Field("下载方式", _resourceDownloadMode), destination, "190,12,*"), BuildWorldField(),
                 _installTargetDescription, Pair(_selectedRelease, _installResource, "*,12,Auto"))),
             PageStyles.Card(Stack(PageStyles.SectionTitle("版本选择"), _versionDetails, _retryVersions, families, _versionGroups)));
     }
@@ -184,7 +186,7 @@ internal sealed partial class DownloadCenterWindow
         {
             var segments = page.AbsolutePath.TrimEnd('/').Split('/');
             if (page.Host is not ("www.curseforge.com" or "curseforge.com") ||
-                segments is not ["", "minecraft", "mc-mods" or "modpacks" or "texture-packs" or "shaders", { Length: > 0 }]) return false;
+                segments is not ["", "minecraft", "mc-mods" or "modpacks" or "texture-packs" or "shaders" or "data-packs", { Length: > 0 }]) return false;
             if (version is not null)
             {
                 if (version.ProjectId != project.Id || !int.TryParse(version.Id, System.Globalization.NumberStyles.None,
@@ -209,6 +211,7 @@ internal sealed partial class DownloadCenterWindow
     private void ShowResourceResults(bool restoreScroll = false)
     {
         _versionRequest?.Cancel(); _selectedProject = null;
+        ResetWorlds();
         _selectedResourceVersion = null;
         _resourceDetails.IsVisible = false; _resourceSearchPanel.IsVisible = _resourceResults.IsVisible = _resourcePaging.IsVisible = true;
         _projectIcon.SetProject(null);
@@ -232,6 +235,7 @@ internal sealed partial class DownloadCenterWindow
             InstanceContentKind.Mod => 1,
             InstanceContentKind.ResourcePack => 3,
             InstanceContentKind.ShaderPack => 4,
+            InstanceContentKind.World => DataPackPage,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         RefreshInstances();
@@ -264,7 +268,7 @@ internal sealed partial class DownloadCenterWindow
             FocusResourceVersions();
             UpdateResourceInstall();
         }
-        else if (_page is 1 or 3 or 4) UiOperation.Start(() => SearchResourcesAsync(0), () => _closed);
+        else if (IsResourcePage) UiOperation.Start(() => SearchResourcesAsync(0), () => _closed);
     }
 
     private void RefreshInstances()
@@ -301,7 +305,7 @@ internal sealed partial class DownloadCenterWindow
 
     private void ConfigureResourceFilters(DownloadResourceKind kind)
     {
-        _resourceLoader.IsVisible = kind != DownloadResourceKind.ResourcePack &&
+        _resourceLoader.IsVisible = kind is not (DownloadResourceKind.ResourcePack or DownloadResourceKind.DataPack) &&
             (kind != DownloadResourceKind.Shader || ActiveResourceProvider == ResourceProvider.Modrinth);
         if (_configuredKind == kind) return;
         var previous = ActiveLoaderFilter();
@@ -326,22 +330,23 @@ internal sealed partial class DownloadCenterWindow
 
     private async Task SearchResourcesAsync(int offset)
     {
-        if (_closed || _page is < 1 or > 4) return;
+        if (_closed || !IsResourcePage) return;
         _resourceRequest?.Cancel();
         var request = _resourceRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var kind = ResourceKind;
         var provider = ActiveResourceProvider;
         ConfigureResourceFilters(kind);
+        EnsureResourceCategories(provider, kind);
         ShowResourceResults(); _resourceResults.Children.Clear();
         _previousResources.IsEnabled = _nextResources.IsEnabled = false;
         _resourceStatus.Text = "正在搜索 " + ProviderLabel(provider) + "…";
         try
         {
             var result = await _downloads.Catalog.SearchResourcesAsync(provider, kind, _resourceQuery.Text?.Trim() ?? "", _resourceGame.Text?.Trim(),
-                _resourceLoader.IsVisible ? ActiveLoaderFilter() : null, offset, _downloads.Options, request.Token);
+                _resourceLoader.IsVisible ? ActiveLoaderFilter() : null, SelectedCategoryId, offset, _downloads.Options, request.Token);
             if (_closed || request.IsCancellationRequested) return;
             _offset = result.Offset;
-            _resourceStatus.Text = result.Projects.Count == 0 ? "没有找到匹配资源。试试其他关键词、版本或加载器。" :
+            _resourceStatus.Text = result.Projects.Count == 0 ? "没有找到匹配资源。可更换关键词或调整筛选条件。" :
                 $"共 {result.Total:N0} 项 · 第 {result.Offset + 1}–{result.Offset + result.Projects.Count} 项";
             foreach (var project in result.Projects) _resourceResults.Children.Add(CreateResourceCard(project));
             _previousResources.IsEnabled = result.Offset > 0;
@@ -388,7 +393,9 @@ internal sealed partial class DownloadCenterWindow
         _resourceSearchPanel.IsVisible = _resourceResults.IsVisible = _resourcePaging.IsVisible = false;
         if (opening)
         {
-            _resourceDownloadMode.ItemsSource = new[] { project.Kind == DownloadResourceKind.Modpack ? "新建整合包实例" : "安装到实例", "仅下载文件" };
+            _resourceDownloadMode.ItemsSource = project.Kind is DownloadResourceKind.Mod or DownloadResourceKind.Modpack && _downloads.Catalog is Wonder.Application.IResourceUpdates
+                ? new[] { project.Kind == DownloadResourceKind.Modpack ? "新建整合包实例" : "安装到实例", "仅下载文件", "更新已有实例" }
+                : new[] { project.Kind == DownloadResourceKind.Modpack ? "新建整合包实例" : "安装到实例", "仅下载文件" };
             _resourceDownloadMode.SelectedIndex = 0;
         }
         if (project.Kind == DownloadResourceKind.Modpack)
@@ -406,7 +413,7 @@ internal sealed partial class DownloadCenterWindow
         try
         {
             // Keep every release available for browsing. The instance and search filters choose the starting group.
-            var versions = await _downloads.Catalog.GetResourceVersionsAsync(project.Provider, project.Id, null, null, _downloads.Options, request.Token);
+            var versions = await _downloads.Catalog.GetResourceVersionsAsync(project, null, null, _downloads.Options, request.Token);
             if (_closed || request.IsCancellationRequested) return;
             _resourceFamilies = ResourceVersionGroups.Create(versions);
             _projectCoverage.Text = "适配版本 · " + ResourceVersionGroups.DescribeCoverage(_resourceFamilies);
@@ -468,7 +475,7 @@ internal sealed partial class DownloadCenterWindow
         if (project is null || _resourceFamilies.Count == 0) return;
         var instance = project.Kind == DownloadResourceKind.Modpack ? null : SelectedResourceTarget;
         var gameVersion = string.IsNullOrWhiteSpace(_resourceGame.Text) ? instance?.GameVersion : _resourceGame.Text.Trim();
-        var loader = ActiveLoaderFilter();
+        var loader = _resourceLoader.IsVisible ? ActiveLoaderFilter() : "";
         if (loader.Length == 0 && instance is not null)
         {
             loader = project.Kind switch
@@ -477,6 +484,7 @@ internal sealed partial class DownloadCenterWindow
                 DownloadResourceKind.Shader when instance.ModLoaders.Any(x => x.Name.Equals("OptiFine", StringComparison.OrdinalIgnoreCase)) => "optifine",
                 DownloadResourceKind.Shader when InstanceLoader(instance) is "fabric" or "quilt" => "iris",
                 DownloadResourceKind.ResourcePack => "minecraft",
+                DownloadResourceKind.DataPack => "datapack",
                 _ => ""
             };
         }
@@ -557,23 +565,27 @@ internal sealed partial class DownloadCenterWindow
         var unavailable = version is { Files.Count: 0 };
         var curseForgeFilePage = unavailable && project.Provider == ResourceProvider.CurseForge;
         _resourceDownloadMode.IsEnabled = !unavailable;
-        _detailTargetRow.IsVisible = !onlyFiles && !pack && !unavailable;
-        _packDestination.IsVisible = !onlyFiles && pack && !unavailable;
+        _detailTargetRow.IsVisible = !onlyFiles && (!pack || ResourceUpdateMode) && !unavailable;
+        _packDestination.IsVisible = !onlyFiles && pack && !ResourceUpdateMode && !unavailable;
         _resourceFileDestination.IsVisible = onlyFiles && !unavailable;
+        _worldField.IsVisible = project.Kind == DownloadResourceKind.DataPack && instance is not null && !onlyFiles && !unavailable;
+        if (_worldField.IsVisible && instance is not null) EnsureWorlds(instance);
         _installTargetDescription.Text = unavailable ? version!.DownloadUnavailableReason ?? "该发布包没有可用的下载文件。" :
             onlyFiles && pack ? (project.Provider == ResourceProvider.CurseForge ? "保存原始 CurseForge 整合包 ZIP 文件。" : "保存原始 .mrpack 文件。") :
-            !onlyFiles && !pack && instance is null ? "请先安装或导入一个游戏实例。" : "";
+            !onlyFiles && !pack && instance is null ? "请先安装或导入一个游戏实例。" :
+            _worldField.IsVisible ? WorldNotice : "";
         _installTargetDescription.IsVisible = _installTargetDescription.Text.Length > 0;
         var compatible = version is not null && CanInstallVersion(version, project, instance, onlyFiles);
         _selectedRelease.Text = version is null ? "从下方选择发布包。" :
             ReleaseChannel(version.ReleaseType).Channel + " · " + version.VersionNumber +
             (unavailable ? " · 无法直接下载" : compatible ? "" : " · 与当前目标不兼容");
-        _selectedRelease.Foreground = version is not null && !compatible ? Palette.Error : Palette.Muted;
-        var action = curseForgeFilePage ? "在 CurseForge 查看文件" : onlyFiles ? "下载所选文件" : "安装所选资源";
+        _selectedRelease.IsError = version is not null && !compatible;
+        var action = curseForgeFilePage ? "在 CurseForge 查看文件" : onlyFiles ? "下载所选文件" : ResourceUpdateMode ? "预览版本变更" : "安装所选资源";
         _installResource.Content = action;
         AutomationProperties.SetName(_installResource, action);
         _installResource.IsEnabled = curseForgeFilePage ? TryGetResourcePageUri(project, version, out _) :
-            compatible && (!onlyFiles || (_resourceFileDirectory.Text is { } directory && Path.IsPathFullyQualified(directory.Trim())));
+            compatible && (!_worldField.IsVisible || SelectedWorld is not null) && (!ResourceUpdateMode || instance is not null) &&
+            (!onlyFiles || (_resourceFileDirectory.Text is { } directory && Path.IsPathFullyQualified(directory.Trim())));
     }
 
     private bool ResourceDownloadOnly => _resourceDownloadMode.SelectedIndex == 1;
@@ -590,7 +602,7 @@ internal sealed partial class DownloadCenterWindow
     private static string LoaderLabel(string id) => id switch
     {
         "fabric" => "Fabric", "quilt" => "Quilt", "forge" => "Forge", "neoforge" => "NeoForge",
-        "optifine" => "OptiFine", "iris" => "Iris", "canvas" => "Canvas", "minecraft" or "vanilla" => "Minecraft", "" => "未标注加载器", _ => id
+        "optifine" => "OptiFine", "iris" => "Iris", "canvas" => "Canvas", "minecraft" or "vanilla" => "Minecraft", "datapack" => "数据包", "" => "未标注加载器", _ => id
     };
 
     private static string InstanceLoader(GameInstance instance) => instance.ModLoaders.Select(x => x.Name.ToLowerInvariant()).FirstOrDefault(ResourceLoaderIds.Contains) ?? "vanilla";
@@ -619,6 +631,11 @@ internal sealed partial class DownloadCenterWindow
                 if (_instances.IsBusy) throw new InvalidOperationException("实例正在运行或处理，请结束后安装资源。");
                 if (!CanInstallVersion(version, project, instance)) throw new InvalidOperationException("发布包不兼容当前目标实例。");
                 request = new(project, version, instance.EffectiveSettings.GameDirectory ?? instance.DefaultGameDirectory, instance.GameVersion, InstanceLoader(instance));
+                if (project.Kind == DownloadResourceKind.DataPack)
+                {
+                    var world = SelectedWorld ?? throw new InvalidOperationException("请选择要安装数据包的存档。");
+                    request = request with { DataPackWorld = DataPackWorldTarget.From(world) };
+                }
             }
             _downloads.QueueResource(request); Queued(project.Title);
         }

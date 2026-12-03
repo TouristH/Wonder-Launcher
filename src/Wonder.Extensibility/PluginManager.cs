@@ -342,6 +342,13 @@ public sealed partial class PluginManager : IDisposable
         }
     }
 
+    private void EnsurePackageCanChange(string id)
+    {
+        if (!_failedStops.Contains(id)) return;
+        var reason = _failures.GetValueOrDefault(id) ?? "此插件在本次启动中曾停用失败。";
+        throw new InvalidOperationException(reason + " 安装文件仍保留，请重启启动器后重试。");
+    }
+
     private static Exception? Release(IWonderPlugin? plugin, PluginLoadContext? loader, PluginContext? context)
     {
         try { plugin?.Dispose(); }

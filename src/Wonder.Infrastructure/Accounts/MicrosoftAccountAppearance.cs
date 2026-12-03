@@ -155,18 +155,25 @@ public sealed class AccountTextureClient(HttpClient? httpClient = null)
     public Task<byte[]> DownloadThirdPartyAsync(string url, CancellationToken ct = default) =>
         DownloadThirdPartyAsync(url, [], ct);
 
-    public async Task<byte[]> DownloadThirdPartyAsync(string url, IReadOnlyList<string> allowedPrivateTextureOrigins, CancellationToken ct = default)
+    public Task<byte[]> DownloadThirdPartyProfileTextureAsync(string url, CancellationToken ct = default) =>
+        DownloadThirdPartyTextureAsync(url, [], allowProfileOrigin: true, ct);
+
+    public Task<byte[]> DownloadThirdPartyAsync(string url, IReadOnlyList<string> allowedPrivateTextureOrigins, CancellationToken ct = default) =>
+        DownloadThirdPartyTextureAsync(url, allowedPrivateTextureOrigins, allowProfileOrigin: false, ct);
+
+    private async Task<byte[]> DownloadThirdPartyTextureAsync(string url, IReadOnlyList<string> allowedPrivateTextureOrigins,
+        bool allowProfileOrigin, CancellationToken ct)
     {
         var normalized = ThirdPartyTextureUrl(url)!;
         var origin = TextureOrigin.FromUrl(normalized);
-        var allowPrivate = allowedPrivateTextureOrigins.Contains(origin, StringComparer.Ordinal);
-        TextureConnectionPolicy.CheckLiteralTarget(new Uri(normalized), allowPrivate);
-        // A private connection must never enter a pool later used by an unconsenting account.
-        using var consentedHttp = httpClient is null && (allowPrivate || _connections is not null)
-            ? new HttpClient((_connections ?? ThirdPartyConnections).CreateHandler(allowPrivate)) { Timeout = TimeSpan.FromSeconds(15) }
+        var allowPrivateNetwork = allowProfileOrigin || allowedPrivateTextureOrigins.Contains(origin, StringComparer.Ordinal);
+        TextureConnectionPolicy.CheckLiteralTarget(new Uri(normalized), allowPrivateNetwork);
+        // Keep private-capable connections out of the public-only pool.
+        using var dedicatedHttp = httpClient is null && (allowPrivateNetwork || _connections is not null)
+            ? new HttpClient((_connections ?? ThirdPartyConnections).CreateHandler(allowPrivateNetwork)) { Timeout = TimeSpan.FromSeconds(15) }
             : null;
         return await DownloadTextureAsync(normalized, MinecraftSkinImage.MaximumHighDefinitionBytes,
-            httpClient ?? consentedHttp ?? PublicThirdPartyHttp, ct).ConfigureAwait(false);
+            httpClient ?? dedicatedHttp ?? PublicThirdPartyHttp, ct).ConfigureAwait(false);
     }
 
     public static string? ThirdPartyTextureUrl(string? value)

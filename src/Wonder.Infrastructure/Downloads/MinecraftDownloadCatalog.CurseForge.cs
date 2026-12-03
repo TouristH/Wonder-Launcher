@@ -14,6 +14,7 @@ public sealed partial class MinecraftDownloadCatalog
 {
     private const string CurseForgeApi = "https://api.curseforge.com/v1";
     private const int CurseForgeMinecraftId = 432;
+    private const int CurseForgeDataPackClass = 6945;
     private const int CurseForgeSearchPageSize = 20;
     private const int CurseForgeFilePageSize = 50;
     private const int CurseForgePaginationLimit = 10_000;
@@ -31,12 +32,13 @@ public sealed partial class MinecraftDownloadCatalog
     };
 
     private async Task<ResourceSearchResult> SearchCurseForgeAsync(DownloadResourceKind kind, string query,
-        string? minecraftVersion, string? loader, int offset, CancellationToken ct)
+        string? minecraftVersion, string? loader, string? categoryId, int offset, CancellationToken ct)
     {
         var (classId, _) = CurseForgeClass(kind);
         if (offset >= CurseForgePaginationLimit) return new([], CurseForgePaginationLimit, offset);
         var size = Math.Min(CurseForgeSearchPageSize, CurseForgePaginationLimit - offset);
         var path = FormattableString.Invariant($"/mods/search?gameId={CurseForgeMinecraftId}&classId={classId}&index={offset}&pageSize={size}");
+        if (!string.IsNullOrWhiteSpace(categoryId)) path += "&categoryId=" + CurseForgeId(categoryId);
         if (!string.IsNullOrWhiteSpace(query)) path += "&searchFilter=" + Escape(query);
         else path += "&sortField=2&sortOrder=desc";
         var hasGameVersion = !string.IsNullOrWhiteSpace(minecraftVersion);
@@ -95,7 +97,8 @@ public sealed partial class MinecraftDownloadCatalog
         var projectId = CurseForgeId(project.Get("id"));
         var path = $"/mods/{projectId}/files?pageSize={CurseForgeFilePageSize}";
         if (!string.IsNullOrWhiteSpace(minecraftVersion)) path += "&gameVersion=" + Escape(minecraftVersion);
-        var loaderId = CurseForgeLoaderId(loader);
+        var classId = project.Get("classId").Number();
+        var loaderId = classId is CurseForgeDataPackClass or 12 or 6552 ? null : CurseForgeLoaderId(loader);
         if (loaderId is { } value) path += FormattableString.Invariant($"&modLoaderType={value}");
 
         var indexedLoaders = project.Get("latestFilesIndexes").Items().Select(item =>
@@ -118,7 +121,10 @@ public sealed partial class MinecraftDownloadCatalog
                 var loaders = version.Loaders.Concat(indexedLoaders[version.Id]).Distinct(StringComparer.Ordinal).ToArray();
                 if (loaders.Length == 0 && loaderId is { } knownLoader)
                     loaders = [CurseForgeLoaderTag(knownLoader)!];
-                versions.Add(ApplyCurseForgeDistribution(version with { Loaders = loaders }, allowDistribution));
+                version = ApplyCurseForgeDistribution(version with { Loaders = loaders }, allowDistribution);
+                if (classId == CurseForgeDataPackClass && version.Files.Count > 0 && !version.Files.Any(file => file.Destination.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                    version = version with { Files = [], DownloadUnavailableReason = MissingDataPackZip };
+                versions.Add(version);
             }
             var total = page.Get("pagination").Get("totalCount").Number();
             if (files.Length < CurseForgeFilePageSize || offset + files.Length >= total) break;
@@ -242,6 +248,7 @@ public sealed partial class MinecraftDownloadCatalog
         DownloadResourceKind.Modpack => (4471, "modpacks"),
         DownloadResourceKind.ResourcePack => (12, "texture-packs"),
         DownloadResourceKind.Shader => (6552, "shaders"),
+        DownloadResourceKind.DataPack => (CurseForgeDataPackClass, "data-packs"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -251,6 +258,7 @@ public sealed partial class MinecraftDownloadCatalog
         4471 => DownloadResourceKind.Modpack,
         12 => DownloadResourceKind.ResourcePack,
         6552 => DownloadResourceKind.Shader,
+        CurseForgeDataPackClass => DownloadResourceKind.DataPack,
         _ => throw new InvalidDataException("CurseForge 项目不属于支持的 Minecraft 资源类型。")
     };
 

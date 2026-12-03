@@ -23,4 +23,10 @@ public interface IGameLauncher
     Task<int> RunAsync(LaunchPlan plan, Action started, Action<string> output, CancellationToken ct = default);
 }
 
+public interface IGameIntegrityVerifier
+{
+    /// <summary>Checks the selected game's local files before account preparation, without repairing them.</summary>
+    Task VerifyAsync(LaunchRequest request, IProgress<string>? progress, CancellationToken ct);
+}
+
 public enum LaunchPhase { Idle, Preparing, Running, Exited, Failed }

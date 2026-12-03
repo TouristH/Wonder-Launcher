@@ -13,6 +13,7 @@ using Wonder.Application;
 using Wonder.Core;
 using Wonder.Infrastructure;
 using Wonder.Desktop.Components;
+using Wonder.UI.Avalonia;
 
 namespace Wonder.Desktop;
 
@@ -43,8 +44,7 @@ public sealed partial class MainWindow : Window
         WindowDecorations = WindowDecorations.BorderOnly;
         // Let the custom header reach the top edge while keeping Win32 resize hit testing.
         ExtendClientAreaToDecorationsHint = OperatingSystem.IsWindows();
-        Background = Palette.Background;
-        Foreground = Palette.Text;
+        PageStyles.ApplyWindowTheme(this);
         FontFamily = new FontFamily(OperatingSystem.IsLinux()
             ? "Noto Sans CJK SC,Noto Sans CJK TC,WenQuanYi Micro Hei,DejaVu Sans,sans-serif"
             : "Microsoft YaHei UI,Microsoft YaHei,Segoe UI,sans-serif");
@@ -81,20 +81,22 @@ public sealed partial class MainWindow : Window
             new AuthenticationServerDirectory(), new AuthenticationAdapterProvider(System.IO.Path.Combine(dataDirectory, "cache", "authentication")), loadImmediately: false);
         Opened += (_, _) => UiOperation.Start(_accounts.ReloadAsync, () => _workspaceStorageClosed);
         var gameFileOperations = new GameFileOperationCoordinator();
+        _downloadEngine = new DownloadEngine();
+        var catalog = new MinecraftDownloadCatalog(_downloadEngine, GetCurseForgeApiKey);
+        _downloads = new DownloadService(catalog, System.IO.Path.Combine(dataDirectory, "downloads.json"),
+            ImportDownloadedInstanceAsync, gameFileOperations);
         _instances = new InstanceService(new InstanceStore(System.IO.Path.Combine(dataDirectory, "instances.json")), new InstanceDiscovery(),
             new LocalGameLauncher(launcherVersion: LauncherBuildInfo.Version), System.IO.Path.Combine(dataDirectory, "cache"),
             new InstanceFileOperations(), _accounts, offerCrashReport: report => LaunchCrashWindow.OfferAsync(this, report), loadImmediately: false,
-            fileCoordinator: gameFileOperations);
+            fileCoordinator: gameFileOperations, repair: catalog, repairOptions: () => _downloads.Options,
+            confirmLaunchRepair: (instance, reason, ct) => LaunchRepairConfirmationWindow.ConfirmAsync(this, instance, reason, ct));
         Opened += (_, _) => UiOperation.Start(async () =>
         {
             await _instances.ReloadAsync();
             if (IsVisible && !_waitingToClose && !_workspaceStorageClosed) await _instances.ReadRegisteredDirectoriesAsync();
         }, () => _workspaceStorageClosed);
-        _downloadEngine = new DownloadEngine();
-        _downloads = new DownloadService(new MinecraftDownloadCatalog(_downloadEngine, GetCurseForgeApiKey), System.IO.Path.Combine(dataDirectory, "downloads.json"),
-            ImportDownloadedInstanceAsync, gameFileOperations);
         var registry = BuiltInComponents.CreateRegistry(() => _workspace!.OpenSettings(), dataDirectory);
-        GameComponents.Register(registry, _instances, OpenInstanceManager, _accounts);
+        GameComponents.Register(registry, _instances, OpenInstanceManager, _accounts, BrowseInstanceResources);
         AccountComponents.Register(registry, _accounts, OpenAccountManager, _instances);
         DownloadComponents.Register(registry, _downloads, OpenDownloadCenter);
         _plugins = RegisterPluginComponents(registry, dataDirectory);
@@ -105,6 +107,11 @@ public sealed partial class MainWindow : Window
         _workspace.HelpRequested += (_, _) => UiOperation.Start(ShowHelpAsync, () => _workspaceStorageClosed);
         _workspace.ComponentLibraryRequested += OpenComponentLibrary;
         _workspace.SettingsRequested += OpenSettings;
+        _workspace.ExternalDrag += HandleYggdrasilDrag;
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.AddDragEnterHandler(this, HandleYggdrasilDrag);
+        DragDrop.AddDragOverHandler(this, HandleYggdrasilDrag);
+        DragDrop.AddDropHandler(this, HandleYggdrasilDrag);
         Deactivated += (_, _) => _workspace.CancelGesture();
         Closed += (_, _) => { DisposeWorkspaceStorage(); _accounts.Cancel(); _downloadCenter?.Close(); _downloads.Dispose(); _downloadEngine.Dispose(); _workspace.DisposeComponents(); };
         RegisterPluginShutdown();
@@ -187,7 +194,6 @@ public sealed partial class MainWindow : Window
         {
             Background = Brushes.Transparent,
             CornerRadius = new CornerRadius(8),
-            Transitions = PageStyles.HoverTransitions(),
             Child = glyph,
         };
         var button = new Button
@@ -201,6 +207,7 @@ public sealed partial class MainWindow : Window
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
         };
+        SurfaceFeedback.Attach(surface, WonderMotion.Clock);
         ToolTip.SetTip(button, tip);
         Avalonia.Automation.AutomationProperties.SetName(button, tip);
         button.Click += (_, _) => action();
@@ -249,13 +256,31 @@ public sealed partial class MainWindow : Window
         }
         _instanceManager = new InstanceManagerWindow(_instances, initialLayout: _settings.InstanceLayout,
             layoutChanged: layout => ChangeSettings(_settings with { InstanceLayout = layout }),
-            browseResources: (instance, kind) =>
-            {
-                OpenDownloadCenter();
-                _downloadCenter?.BrowseInstanceResources(instance, kind);
-            }) { FontFamily = FontFamily };
+            browseResources: BrowseInstanceResources, downloadService: _downloads) { FontFamily = FontFamily };
         _instanceManager.Closed += (_, _) => _instanceManager = null;
         _instanceManager.Show(this);
+    }
+
+    private void BrowseInstanceResources(string instance, InstanceContentKind kind)
+    {
+        OpenDownloadCenter();
+        _downloadCenter?.BrowseInstanceResources(instance, kind);
+    }
+
+    private void HandleYggdrasilDrag(object? sender, DragEventArgs e)
+    {
+        if (_waitingToClose || _accounts.IsBusy || _accounts.IsReadBlocked ||
+            !e.DragEffects.HasFlag(DragDropEffects.Copy) || YggdrasilServerDrop.GetAddress(e.DataTransfer) is not { } address)
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+        if (e.RoutedEvent != DragDrop.DropEvent) return;
+        OpenAccountManager();
+        _accountManager?.ImportYggdrasilAddress(address);
     }
 
     private void OpenAccountManager()
@@ -312,11 +337,15 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowMessage(string title, string message, Action? retry = null, string retryLabel = "重试保存", Action? forceClose = null)
     {
-        var dialog = new Window { Title = title, Width = 570, Height = 470, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Palette.Background, Foreground = Palette.Text, FontFamily = FontFamily };
+        var dialog = new Window { Title = title, Width = 570, Height = 470, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily };
+        PageStyles.ApplyWindowTheme(dialog);
         WonderMark.ApplyIcon(dialog);
         var stack = new StackPanel { Margin = new Thickness(28), Spacing = 18 };
-        stack.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeight.SemiBold });
-        stack.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 23, Foreground = Palette.Muted });
+        stack.Children.Add(PageStyles.DialogTitle(title));
+        var explanation = PageStyles.Hint(message);
+        explanation.FontSize = UI.WonderDesignTokens.LabelSize;
+        explanation.LineHeight = 23;
+        stack.Children.Add(explanation);
         if (retry is not null)
         {
             var retryButton = new Button { Content = retryLabel, HorizontalAlignment = HorizontalAlignment.Right };

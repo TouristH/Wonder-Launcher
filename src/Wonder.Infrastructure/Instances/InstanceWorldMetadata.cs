@@ -13,6 +13,29 @@ internal static class InstanceWorldMetadata
 {
     private const string Icon = "icon.png";
 
+    internal static bool HasJavaWorldData(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var decoded = new BufferedStream(new GZipStream(file, CompressionMode.Decompress));
+            return ReadDataHeader(new NbtReader(decoded));
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool ReadDataHeader(NbtReader reader)
+    {
+        if (reader.ReadTag() != Tag.Compound) return false;
+        reader.SkipString();
+        while (reader.ReadTag() is var type && type != Tag.End)
+        {
+            if (reader.ReadString() == "Data" && type == Tag.Compound) return true;
+            reader.Skip(type);
+        }
+        return false;
+    }
+
     internal static InstanceContentMetadata Read(Func<string, Stream?> open)
     {
         try
@@ -22,16 +45,7 @@ internal static class InstanceWorldMetadata
             {
                 using var decoded = new BufferedStream(new GZipStream(source, CompressionMode.Decompress, leaveOpen: true));
                 var reader = new NbtReader(decoded);
-                if (reader.ReadTag() == Tag.Compound)
-                {
-                    reader.SkipString();
-                    while (reader.ReadTag() is var type && type != Tag.End)
-                    {
-                        if (reader.ReadString() == "Data" && type == Tag.Compound)
-                            return ReadData(reader);
-                        reader.Skip(type);
-                    }
-                }
+                if (ReadDataHeader(reader)) return ReadData(reader);
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)

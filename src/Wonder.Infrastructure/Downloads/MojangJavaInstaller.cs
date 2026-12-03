@@ -12,14 +12,25 @@ public static class MojangJavaInstaller
 {
     private const string IndexUrl = "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 
-    public static async Task<string> InstallAsync(IDownloadEngine engine, JsonElement versionMetadata, string gameRoot,
-        DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    public static Task<string> InstallAsync(IDownloadEngine engine, JsonElement versionMetadata, string gameRoot,
+        DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct) =>
+        InstallInDirectoryAsync(engine, versionMetadata, Path.Combine(gameRoot, "runtime"), options, progress, ct);
+
+    internal static async Task<string> InstallInDirectoryAsync(IDownloadEngine engine, JsonElement versionMetadata, string root,
+        DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct, string? javaArchitecture = null)
     {
         var component = versionMetadata.Get("javaVersion").Get("component").Text() ?? "jre-legacy";
-        var arch = RuntimeInformation.ProcessArchitecture;
+        var arch = javaArchitecture?.ToLowerInvariant() switch
+        {
+            null => RuntimeInformation.ProcessArchitecture,
+            "x86" or "i386" or "i486" or "i586" or "i686" => Architecture.X86,
+            "amd64" or "x86_64" or "x86-64" or "x64" => Architecture.X64,
+            "aarch64" or "arm64" => Architecture.Arm64,
+            _ => throw new InvalidDataException("无法识别现有 Java 的架构：" + javaArchitecture)
+        };
         var platform = OperatingSystem.IsWindows() ? arch switch { Architecture.X64 => "windows-x64", Architecture.X86 => "windows-x86", Architecture.Arm64 => "windows-arm64", _ => "" }
-            : OperatingSystem.IsMacOS() ? arch == Architecture.Arm64 ? "mac-os-arm64" : "mac-os"
-            : arch == Architecture.X64 ? "linux" : arch == Architecture.X86 ? "linux-i386" : "";
+            : OperatingSystem.IsMacOS() ? arch switch { Architecture.Arm64 => "mac-os-arm64", Architecture.X64 => "mac-os", _ => "" }
+            : arch switch { Architecture.X64 => "linux", Architecture.X86 => "linux-i386", Architecture.Arm64 => "linux-arm64", _ => "" };
         progress?.Report(new("获取适配的 Java 运行环境"));
         var official = options with { Source = DownloadSource.Official };
         using var index = JsonDocument.Parse(await engine.GetStringAsync(IndexUrl, official, ct));
@@ -33,7 +44,6 @@ public static class MojangJavaInstaller
         using var manifest = JsonDocument.Parse(manifestText);
         var files = manifest.RootElement.Get("files");
         if (files.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Java 运行环境文件列表无效。");
-        var root = Path.Combine(gameRoot, "runtime");
         var downloads = new List<DownloadFile>();
         var executables = new List<string>();
         var links = new List<(string Path, string Target)>();

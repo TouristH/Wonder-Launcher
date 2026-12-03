@@ -27,7 +27,7 @@ internal sealed partial class AccountManagerWindow : ToolWindow
     private readonly ContentControl _page = new();
     private readonly TextBox _search = new() { PlaceholderText = "搜索玩家名或服务器", MaxLength = 128 };
     private readonly TextBlock _count = PageStyles.Hint("");
-    private readonly TextBlock _status = PageStyles.Hint("");
+    private readonly StatusTextBlock _status = new();
     private readonly List<Control> _idle = [];
     private readonly Dictionary<string, AccountCard> _accountCards = new(StringComparer.Ordinal);
     private AccountProfile[] _cardProfiles = [];
@@ -57,7 +57,7 @@ internal sealed partial class AccountManagerWindow : ToolWindow
         _instancePreviewKey = AccountAvatarLoader.InstanceKey(_selectedInstance(), _instances?.Catalog.Instances);
         _openBrowser = openBrowser ?? (uri => Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }));
         Title = "账户中心 · Wonder Launcher"; Width = 1100; Height = 800; MinWidth = 880; MinHeight = 660;
-        Background = Palette.Background; Foreground = Palette.Text; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        PageStyles.ApplyWindowTheme(this); WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(28, 24) };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 22) };
@@ -84,6 +84,7 @@ internal sealed partial class AccountManagerWindow : ToolWindow
         var footerActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 }; footerActions.Children.Add(_copyError); footerActions.Children.Add(_cancel);
         Grid.SetColumn(footerActions, 1); footer.Children.Add(footerActions); Grid.SetRow(footer, 2); layout.Children.Add(footer);
         Content = layout; service.Changed += OnChanged;
+        EnableServerAddressDrop(this, allowPlainAddress: false);
         if (_instances is not null) _instances.Changed += OnInstanceChanged;
         Closed += (_, _) =>
         {
@@ -100,7 +101,7 @@ internal sealed partial class AccountManagerWindow : ToolWindow
         _pageRevision++;
         _mode = mode; _idle.Clear(); DisposeAppearance(); _renderedProfile = null;
         if (_password is not null) _password.Text = "";
-        _deviceCode = null; _devicePanel = null; _profiles = null; _serverChoices = null;
+        _deviceCode = null; _devicePanel = null; _profiles = null; _serverChoices = null; _serverDiscoveryAddress = null;
         _page.Content = mode switch { "add" => BuildAddPage(), "servers" => BuildServersPage(), _ => BuildDetails() };
         Refresh();
     }
@@ -158,7 +159,6 @@ internal sealed partial class AccountManagerWindow : ToolWindow
             body.Children.Add(PageStyles.Hint("皮肤、披风和角色资料由认证服务器管理。添加账户可选择该账号拥有的其他角色。"));
             body.Children.Add(BuildCharacterPreview(profile));
             BuildActiveCape(body, profile);
-            BuildTextureOrigins(body, profile);
             body.Children.Add(PageStyles.Hint("网站修改外观后点击“刷新资料”，同步当前皮肤和已选披风。"));
             if (_service.GetSkinManagementWebsite(profile.Id) is { } home)
             {
@@ -190,7 +190,7 @@ internal sealed partial class AccountManagerWindow : ToolWindow
         var busy = _service.IsBusy;
         _cancel.IsVisible = _service.IsLoggingIn || _service.PendingProfiles.Count > 0;
         _copyError.IsVisible = _service.Error is not null;
-        _status.Text = _service.Error ?? _service.Status; _status.Foreground = _service.Error is null ? Palette.Muted : Palette.Error;
+        _status.Text = _service.Error ?? _service.Status; _status.IsError = _service.Error is not null;
         ToolTip.SetTip(_status, _service.Error);
         RefreshAccounts();
         if (_mode == "details")

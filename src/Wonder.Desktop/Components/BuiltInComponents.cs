@@ -33,8 +33,16 @@ internal static class BuiltInComponents
         registry.Register(new(ComponentIds.LauncherStatus, "启动器状态",
             "查看版本、运行环境、数据位置和运行时长。组件隐藏时暂停刷新。", 14 * ComponentGrid.Unit, 11 * ComponentGrid.Unit),
             _ => new StatusRuntime(dataDirectory), Status, new());
+        registry.RegisterVariant(ComponentIds.Settings, ComponentVariant.Icon, new Size(64, 64), SettingsIcon, useDefinitionOutline: true);
+        registry.RegisterVariant(ComponentIds.Notes, ComponentVariant.Bar, new Size(280, 48), context =>
+            ComponentContent.SummaryBar(context, "打开便笺", NoteSummary, _ => context.OpenDetails()));
+        registry.RegisterVariant(ComponentIds.Notes, ComponentVariant.Panel, new Size(320, 240), Notes);
         return registry;
     }
+
+    private static ComponentContent SettingsIcon(ComponentPresentationContext context) =>
+        SettingsButton(context, new TextBlock { Text = "⚙", FontSize = 25, Foreground = Palette.Accent,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
     private static ComponentContent Settings(ComponentPresentationContext context)
     {
@@ -42,12 +50,24 @@ internal static class BuiltInComponents
         stack.Children.Add(new TextBlock { Text = "⚙", FontSize = 28, Foreground = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center });
         stack.Children.Add(new TextBlock { Text = "设置", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, HorizontalAlignment = HorizontalAlignment.Center });
         stack.Children.Add(new TextBlock { Text = "外观与交互", FontSize = 10, Foreground = Palette.Muted, HorizontalAlignment = HorizontalAlignment.Center });
+        return SettingsButton(context, stack);
+    }
+
+    private static ComponentContent SettingsButton(ComponentPresentationContext context, Control content)
+    {
         var size = new Size(context.Definition.Width, context.Definition.Height);
-        var action = new PolygonButton(new Points(context.Definition.Outline.Select(point =>
-            new Point(point.X * size.Width, point.Y * size.Height))), size, stack);
+        var action = new ShapeButton(WonderMotion.Clock, context.Outline!, size, content);
         AutomationProperties.SetName(action, "打开设置");
         action.Click += (_, _) => context.Invoke("open");
         return new ComponentContent(action, select: action.SetSelected);
+    }
+
+    private static string NoteSummary(IReadOnlyDictionary<string, string> values)
+    {
+        var text = values.GetValueOrDefault("text").AsSpan().Trim();
+        if (text.IsEmpty) return "空白便笺";
+        var lineEnd = text.IndexOfAny('\r', '\n');
+        return (lineEnd < 0 ? text : text[..lineEnd]).TrimEnd().ToString();
     }
 
     private static ComponentContent Notes(ComponentPresentationContext context)
@@ -84,7 +104,7 @@ internal static class BuiltInComponents
             refreshing = true;
             try { input.Text = text; }
             finally { refreshing = false; }
-        }, point => point.Y < 38);
+        }, point => point.Y < 38, focusTarget: input);
     }
 
     private static ComponentContent Status(ComponentPresentationContext context)

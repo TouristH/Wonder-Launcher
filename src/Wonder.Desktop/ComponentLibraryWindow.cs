@@ -19,8 +19,7 @@ internal sealed class ComponentLibraryWindow : ToolWindow
         Height = 670;
         MinWidth = 390;
         MinHeight = 440;
-        Background = Palette.Background;
-        Foreground = Palette.Text;
+        PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
         _library = new ComponentLibraryView(workspace, items, Close);
         Content = _library;

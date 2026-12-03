@@ -3,6 +3,8 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Wonder.UI;
 
 namespace Wonder.Workspace;
 
@@ -15,7 +17,14 @@ public sealed class LauncherSettingsStore
         WriteIndented = true,
         MaxDepth = 8,
         NumberHandling = JsonNumberHandling.Strict,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(info =>
+        {
+            if (info.Type != typeof(LauncherSettings)) return;
+            // Older Wonder versions reject unknown properties. Keep their format at standard speed.
+            var speed = info.Properties.Single(property => property.Name == "motionSpeedPercent");
+            speed.ShouldSerialize = (_, value) => value is int percent && percent != MotionPolicy.DefaultSpeedPercent;
+        })
     };
 
     public LauncherSettingsStore(string path)

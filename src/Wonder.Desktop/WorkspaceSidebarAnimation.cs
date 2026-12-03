@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 
-using System.Diagnostics;
 using Avalonia;
-using Avalonia.Threading;
+using Wonder.UI;
+using Wonder.UI.Avalonia;
 using Wonder.Workspace;
 
 namespace Wonder.Desktop;
@@ -11,27 +11,14 @@ namespace Wonder.Desktop;
 public sealed partial class WorkspaceView
 {
     internal TimeSpan SidebarTransitionDuration { get; set; } = TimeSpan.FromMilliseconds(190);
-    private readonly DispatcherTimer _sidebarAnimationTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
-    private readonly Stopwatch _sidebarAnimationClock = new();
-    private LayoutSnapshot? _sidebarAnimationFrom, _sidebarAnimationTo, _sidebarPresented;
+    private readonly MotionChannel _sidebarTransition = WonderMotion.CreateChannel();
+    private LayoutSnapshot? _sidebarPresented;
     private Size _sidebarAnimationSize;
     private Dictionary<string, double> _sidebarStartOpacity = new();
     private double _sidebarAnimationProgress;
 
     private void InitializeSidebarAnimation()
     {
-        _sidebarAnimationTimer.Tick += (_, _) =>
-        {
-            if (_sidebarAnimationFrom == null || _sidebarAnimationTo == null) { FinishSidebarAnimation(); return; }
-            var elapsed = _sidebarAnimationClock.Elapsed.TotalMilliseconds / Math.Max(1, SidebarTransitionDuration.TotalMilliseconds);
-            if (elapsed >= 1) FinishSidebarAnimation();
-            else
-            {
-                _sidebarAnimationProgress = 1 - Math.Pow(1 - elapsed, 3);
-                _sidebarPresented = InterpolateLayout(_sidebarAnimationFrom, _sidebarAnimationTo, _sidebarAnimationProgress);
-            }
-            InvalidateArrange();
-        };
         DetachedFromVisualTree += (_, _) => FinishSidebarAnimation();
     }
 
@@ -40,17 +27,18 @@ public sealed partial class WorkspaceView
         var target = MeasureWorkspaceTarget(Bounds.Size);
         var opacity = sourceOpacity ?? CaptureSidebarOpacity();
         FinishSidebarAnimation();
-        if (SidebarTransitionDuration <= TimeSpan.Zero || VisualRoot == null || Bounds.Width <= 0 || Bounds.Height <= 0 ||
+        if (!WonderMotion.DecorationsEnabled || SidebarTransitionDuration <= TimeSpan.Zero || VisualRoot == null || Bounds.Width <= 0 || Bounds.Height <= 0 ||
             from.Areas.Count != target.Areas.Count || target.Areas.Any(pair => !from.Areas.ContainsKey(pair.Key))) return;
-        _sidebarAnimationFrom = from;
-        _sidebarAnimationTo = target;
         _sidebarPresented = from;
         _sidebarAnimationSize = Bounds.Size;
         _sidebarStartOpacity = opacity;
         _sidebarAnimationProgress = 0;
-        _sidebarAnimationClock.Restart();
-        _sidebarAnimationTimer.Start();
-        InvalidateArrange();
+        _sidebarTransition.Play(new MotionPreset(SidebarTransitionDuration, MotionEasing.CubicOut), progress =>
+        {
+            _sidebarAnimationProgress = progress;
+            if (progress < 1) _sidebarPresented = InterpolateLayout(from, target, progress);
+            InvalidateArrange();
+        }, FinishSidebarAnimation);
     }
 
     private Dictionary<string, double> CaptureSidebarOpacity() =>
@@ -58,9 +46,8 @@ public sealed partial class WorkspaceView
 
     private void FinishSidebarAnimation()
     {
-        _sidebarAnimationTimer.Stop();
-        _sidebarAnimationClock.Reset();
-        _sidebarAnimationFrom = _sidebarAnimationTo = _sidebarPresented = null;
+        _sidebarTransition.Cancel();
+        _sidebarPresented = null;
         _sidebarStartOpacity.Clear();
         _sidebarAnimationProgress = 1;
     }

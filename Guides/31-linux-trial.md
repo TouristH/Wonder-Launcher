@@ -1,6 +1,6 @@
 # Linux x64 试发行
 
-Wonder Launcher 0.8.0 面向 Ubuntu 24.04 x64 等 glibc 桌面系统，使用原生 ELF 程序和 Avalonia 的 X11 后端。运行环境需有有效的 `DISPLAY`。Wayland 桌面请安装并启用 XWayland。当前试发行的架构为 x86-64，尚无 ARM64、Alpine/musl、AppImage、deb 或 rpm 版本。[Avalonia Linux 平台说明](https://docs.avaloniaui.net/docs/platform-specific-guides/linux)
+Wonder Launcher 0.9.0 面向 Ubuntu 24.04 x64 等 glibc 桌面系统，使用原生 ELF 程序和 Avalonia 的 X11 后端。运行环境需有有效的 `DISPLAY`。Wayland 桌面请安装并启用 XWayland。当前试发行的架构为 x86-64，尚无 ARM64、Alpine/musl、AppImage、deb 或 rpm 版本。[Avalonia Linux 平台说明](https://docs.avaloniaui.net/docs/platform-specific-guides/linux)
 
 ## 准备系统
 
@@ -23,20 +23,25 @@ sudo apt install ca-certificates libc6 libgcc-s1 libgssapi-krb5-2 \
 
 ## 校验与运行
 
-将所选应用和 `Wonder-0.8.0-SHA256SUMS` 下载到同一个可写目录。先运行校验，确认每个已下载文件均显示 `OK`。同版本的对应源码包 `Wonder-0.8.0-source.tar.gz` 也使用这份清单校验。
+将所选应用和 `Wonder-0.9.0-SHA256SUMS` 下载到同一个可写目录。先运行校验，确认每个已下载文件均显示 `OK`。同版本的对应源码包 `Wonder-0.9.0-source.tar.gz` 也使用这份清单校验。
 
 ```bash
-sha256sum --ignore-missing -c Wonder-0.8.0-SHA256SUMS
+sha256sum --ignore-missing -c Wonder-0.9.0-SHA256SUMS
 ```
 
 **标准版**是自带 .NET 运行时的单文件，赋予执行权限后直接启动。重新复制或下载应用后，若执行权限丢失，可再次执行第一条命令。
 
 ```bash
-chmod +x Wonder-0.8.0-linux-x64
-./Wonder-0.8.0-linux-x64
+chmod +x Wonder-0.9.0-linux-x64
+./Wonder-0.9.0-linux-x64
 ```
 
-**轻量版**请完整解压 `Wonder-0.8.0-linux-x64-lightweight.tar.gz`，进入解压目录并运行 `./Wonder.sh`。入口会查找已有的兼容 .NET，缺少时经你同意安装到用户目录。[轻量版安装与离线使用](37-lightweight-distribution.md)
+**轻量版**下载单文件后，执行以下两条命令。首次缺少兼容的 .NET 10 x64 时，Wonder 会自动从微软下载并验证运行库，随后打开桌面。[轻量版安装与离线使用](37-lightweight-distribution.md)
+
+```sh
+chmod +x Wonder-0.9.0-linux-x64-lightweight
+./Wonder-0.9.0-linux-x64-lightweight
+```
 
 ## 使用账户和游戏实例
 
@@ -60,7 +65,7 @@ dotnet build Wonder.slnx -c Release
 pwsh -File packaging/Wonder.Publish.ps1 -Runtime linux-x64
 ```
 
-脚本创建统一源码快照并发布所选目标。标准版应用为 `artifacts/Wonder-0.8.0-linux-x64`，工作目录为 `artifacts/Wonder-linux-x64/`。追加 `-IncludeLightweight` 可同时制作轻量包。省略 `-Runtime` 时脚本构建全部原生目标。[三端发行说明](32-native-cross-platform.md)
+脚本创建统一源码快照并发布所选目标。标准版应用为 `artifacts/Wonder-0.9.0-linux-x64`，工作目录为 `artifacts/Wonder-linux-x64/`。追加 `-IncludeLightweight` 可同时制作轻量包。省略 `-Runtime` 时脚本构建全部原生目标。[三端发行说明](32-native-cross-platform.md)
 
 `artifacts/` 中的源码包包含对应源码、构建与发布材料、公开文档和适用的项目与第三方许可、版权及通知。快照排除游戏、账户、测试数据、探针、编译缓存和 Git 历史。校验清单列出本次实际生成的应用和源码包。分发时应提供与二进制匹配的对应源码和必要声明。[项目许可](../LICENSE) · [附加条款](../ADDITIONAL_TERMS.md)
 
@@ -73,7 +78,7 @@ pwsh -File packaging/Wonder.Publish.ps1 -Runtime linux-x64
 | 自动化回归 | 游戏业务、工作区、插件与桌面测试。已修正涉及 Unix 只读文件和原子替换的两处夹具，并修复卡片按压缩小时的边缘点击。 |
 | 图形和持久化 | 原生 X11 主窗口显示中文，`_NET_WM_ICON` 随主题和强调色变化，正常关闭重开后恢复主题与合成布局。 |
 | 账户库 | 实际 Secret Service 保存并读取合成账户。账户文件加密且权限为 `0600`。服务中断时读写失败并保留原文件，恢复原会话后可重新读取。 |
-| 轻量版 | 检查缺少运行库、取消安装、首次安装、复用已有运行库四种情况。 |
+| 轻量版 | 运行库检查、缓存位置、离线启动和错误处理见[轻量版帮助](37-lightweight-distribution.md)。 |
 
 部分 WSLg 测试进程在虚拟 GPU 退出时阻塞，启用 Mesa 软件渲染后正常关闭。软件渲染仅用于这部分测试。
 

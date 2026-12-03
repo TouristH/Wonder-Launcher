@@ -11,8 +11,15 @@ internal static class LocalFiles
     public static JsonElement Json(string path)
     {
         if (new FileInfo(path).Length > 16 * 1024 * 1024) throw new InvalidDataException("配置文件过大：" + path);
-        using var document = JsonDocument.Parse(File.ReadAllBytes(path), new() { MaxDepth = 64, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        return document.RootElement.Clone();
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path), new() { MaxDepth = 64, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            return document.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            throw new JsonException($"无法读取 JSON 文件 {path}。{ex.Message}", ex.Path, ex.LineNumber, ex.BytePositionInLine, ex);
+        }
     }
     public static JsonElement Get(this JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var property) ? property : default;
     public static string? Text(this JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() : null;

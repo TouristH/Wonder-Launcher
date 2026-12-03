@@ -12,7 +12,7 @@ using static Wonder.Infrastructure.LocalFiles;
 
 namespace Wonder.Infrastructure;
 
-public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaRuntime>>? javaProbe = null, string? launcherVersion = null) : IGameLauncher
+public sealed partial class LocalGameLauncher(Func<string, CancellationToken, Task<JavaRuntime>>? javaProbe = null, string? launcherVersion = null) : IGameLauncher, IGameIntegrityVerifier
 {
     public async Task<LaunchPlan> BuildPlanAsync(LaunchRequest request, CancellationToken ct = default)
     {
@@ -22,24 +22,26 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         request = request with { Session = session };
         var instance = request.Instance;
         var documents = await Task.Run(() => ReadVersionDocuments(instance, ct), ct).ConfigureAwait(false);
-        var minimum = documents.Max(document => document.Get("javaVersion").Get("majorVersion").Number() ?? 0);
-        var probe = javaProbe ?? JavaRuntime.Probe;
-        JavaRuntime java;
-        if (instance.EffectiveSettings.JavaPath is { } executable)
-        {
-            java = await probe(executable, ct).ConfigureAwait(false);
-            if (minimum > java.MajorVersion)
-                throw new InvalidDataException($"此实例需要 Java {minimum} 或更新版本，当前为 Java {java.MajorVersion}。");
-        }
-        else
-        {
-            var majors = AutomaticJavaMajors(instance, documents, minimum);
-            java = await JavaRuntimeDiscovery.SelectAsync(instance, majors, probe, ct).ConfigureAwait(false);
-        }
+        var java = await SelectJavaAsync(instance, documents, ct).ConfigureAwait(false);
         return await Task.Run(() => BuildAsync(request, documents, java, launcherVersion ?? LauncherBuildInfo.Version, ct), ct).ConfigureAwait(false);
     }
 
-    private static int[] AutomaticJavaMajors(GameInstance instance, IReadOnlyList<JsonElement> documents, int minimum)
+    private async Task<JavaRuntime> SelectJavaAsync(GameInstance instance, IReadOnlyList<JsonElement> documents, CancellationToken ct)
+    {
+        var minimum = documents.Max(document => document.Get("javaVersion").Get("majorVersion").Number() ?? 0);
+        var probe = javaProbe ?? JavaRuntime.Probe;
+        if (instance.EffectiveSettings.JavaPath is { } executable)
+        {
+            var java = await probe(executable, ct).ConfigureAwait(false);
+            if (minimum > java.MajorVersion)
+                throw new InvalidDataException($"此实例需要 Java {minimum} 或更新版本，当前为 Java {java.MajorVersion}。");
+            return java;
+        }
+        var majors = AutomaticJavaMajors(instance, documents, minimum);
+        return await JavaRuntimeDiscovery.SelectAsync(instance, majors, probe, ct).ConfigureAwait(false);
+    }
+
+    internal static int[] AutomaticJavaMajors(GameInstance instance, IReadOnlyList<JsonElement> documents, int minimum)
     {
         int[]? compatible = null;
         if (instance.Source is InstanceSource.Prism or InstanceSource.MultiMc)
@@ -80,7 +82,7 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         };
     }
 
-    private static List<JsonElement> ReadVersionDocuments(GameInstance instance, CancellationToken ct)
+    internal static List<JsonElement> ReadVersionDocuments(GameInstance instance, CancellationToken ct)
     {
         var prism = instance.Source is InstanceSource.Prism or InstanceSource.MultiMc;
         var documents = new List<JsonElement>(); var seen = new HashSet<string>(WonderPath.Comparer);
@@ -127,12 +129,11 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         var notices = new List<string> { $"使用 Java {java.MajorVersion}（{java.Architecture}）：{java.Executable}" };
         if (session.Kind == AccountKind.Offline && session.OfflineSkinId is { } skinId)
             notices.Add("离线默认皮肤：" + OfflineDefaultSkins.Get(skinId).Name + "。" + OfflineDefaultSkins.Get(skinId).Description + "服务器或皮肤模组可能覆盖客户端默认外观。");
-        var prism = instance.Source is InstanceSource.Prism or InstanceSource.MultiMc;
-        var features = new Dictionary<string, bool> { ["has_custom_resolution"] = true, ["is_demo_user"] = false };
-        var libraries = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        var features = GameLibraryFile.Features;
         var jvm = new List<string>(); var game = new List<string>(); var tweakers = new List<string>();
         var firstThreadOnMacOS = false;
-        string? main = null, client = null;
+        string? main = null;
+        var client = SelectedClient(instance, documents).Path;
         AssetIndexReference? assetIndex = null;
         JsonElement logging = default;
         foreach (var document in documents)
@@ -145,21 +146,8 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
             var unsupportedTraits = traits.Where(trait => trait != "FirstThreadOnMacOS").ToArray();
             if (unsupportedTraits.Length > 0) throw new InvalidDataException("此实例需要尚未支持的启动特性：" + string.Join(", ", unsupportedTraits));
             main = document.Get("mainClass").Text() ?? main;
-            var descriptor = document.Get("assetIndex");
-            var legacyId = NonEmpty(document.Get("assets").Text());
-            if ((NonEmpty(descriptor.Get("id").Text()) ?? legacyId) is { } indexId)
-            {
-                var inheritedIndex = assetIndex?.Id == indexId ? assetIndex : null;
-                assetIndex = new(indexId, legacyId is null || legacyId == indexId ? inheritedIndex?.LegacyId : legacyId,
-                    descriptor.Get("sha1").Text() ?? inheritedIndex?.Sha1);
-            }
+            assetIndex = SelectAssetIndex(assetIndex, document);
             if (document.Get("logging").Get("client").ValueKind == JsonValueKind.Object) logging = document.Get("logging").Get("client");
-            if (prism && document.Get("mainJar").Get("name").Text() is { } mainJar)
-                client = LibraryPath(instance, document.Get("mainJar"), mainJar);
-            else if (!prism && (document.Get("jar").Text() ?? (document.Get("inheritsFrom").Text() is null ? document.Get("id").Text() : null)) is { } jar)
-                client = Path.Combine(instance.VersionsDirectory, Segment(jar), jar + ".jar");
-            foreach (var lib in document.Get("libraries").Items().Concat(document.Get("+libraries").Items()))
-                libraries[LaunchArguments.LibraryKey(lib)] = lib;
             var args = document.Get("arguments");
             jvm.AddRange(LaunchArguments.Values(args.Get("jvm"), java.Architecture, features));
             game.AddRange(LaunchArguments.Values(args.Get("game"), java.Architecture, features));
@@ -170,22 +158,16 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         if (client is null) throw new InvalidDataException("实例缺少客户端 JAR 描述。");
         var classPath = new List<string>();
         var nativeArchives = new List<(string Path, string[] Exclude)>();
-        var os = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "osx" : "linux";
-        var activeLibraries = libraries.Values.Where(lib => LaunchArguments.Allowed(lib, java.Architecture, features)).ToArray();
-        foreach (var lib in activeLibraries)
+        var activeLibraries = GameLibraryFile.Resolve(documents, java.Architecture).ToArray();
+        foreach (var file in activeLibraries)
         {
             ct.ThrowIfCancellationRequested();
-            var name = lib.Get("name").Text()!;
-            var downloads = lib.Get("downloads");
-            var native = lib.Get("natives").Get(os).Text();
-            // Classifier-only entries have no classpath artifact.
-            if (native is null || downloads.Get("artifact").ValueKind == JsonValueKind.Object || downloads.ValueKind == JsonValueKind.Undefined)
-                classPath.Add(Required(LibraryPath(instance, lib, name)));
-            if (native is not null)
+            if (file.NativeClassifier is null)
+                classPath.Add(Required(LibraryPath(instance, file.Library, file.Name)));
+            else
             {
-                native = native.Replace("${arch}", java.Architecture.Contains("64", StringComparison.Ordinal) ? "64" : "32");
-                var path = downloads.Get("classifiers").Get(native).Get("path").Text() ?? LaunchArguments.Maven(name, native);
-                nativeArchives.Add((Required(Under(instance.LibraryDirectory, path)), lib.Get("extract").Get("exclude").Items().Select(x => x.Text() ?? "").ToArray()));
+                var excludes = file.Library.Get("extract").Get("exclude").Items().Select(x => x.Text() ?? "").ToArray();
+                nativeArchives.Add((Required(Under(instance.LibraryDirectory, file.RelativePath)), excludes));
             }
         }
         classPath.Add(Required(client));
@@ -211,7 +193,7 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         var extraJvm = LaunchArguments.Split(settings.JvmArguments);
         if (extraJvm.Any(x => x is "-cp" or "-classpath" or "--class-path" or "-jar" || x.StartsWith('@'))) throw new InvalidDataException("额外 JVM 参数不能替换主类、类路径或使用参数文件。");
         jvm.AddRange(extraJvm);
-        LaunchArguments.ApplyMacFirstThread(jvm, OperatingSystem.IsMacOS(), firstThreadOnMacOS, activeLibraries);
+        LaunchArguments.ApplyMacFirstThread(jvm, OperatingSystem.IsMacOS(), firstThreadOnMacOS, activeLibraries.Select(file => file.Library));
         jvm.RemoveAll(x => x.StartsWith("-Xms", StringComparison.Ordinal) || x.StartsWith("-Xmx", StringComparison.Ordinal));
         jvm.AddRange([$"-Xms{settings.MinimumMemoryMb}M", $"-Xmx{settings.MaximumMemoryMb}M"]);
         // Java's stdout/stderr charset can differ from file.encoding on Windows.
@@ -268,13 +250,26 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
             if (args[index].Equals(option, StringComparison.OrdinalIgnoreCase)) { if (value && index + 1 < args.Count && !args[index + 1].StartsWith("--", StringComparison.Ordinal)) args.RemoveAt(index + 1); args.RemoveAt(index); }
             else if (args[index].StartsWith(option + "=", StringComparison.OrdinalIgnoreCase)) args.RemoveAt(index);
     }
-    private static string LibraryPath(GameInstance instance, JsonElement lib, string name)
+    internal static string LibraryPath(GameInstance instance, JsonElement lib, string name)
     {
         var local = lib.Get("MMC-hint").Text() == "local";
         var relative = local ? lib.Get("MMC-filename").Text() ?? Path.GetFileName(LaunchArguments.Maven(name)) : lib.Get("downloads").Get("artifact").Get("path").Text() ?? LaunchArguments.Maven(name);
         return Under(local ? instance.LocalLibraryDirectory ?? throw new InvalidDataException("缺少本地依赖库目录。") : instance.LibraryDirectory, relative);
     }
-    private sealed record AssetIndexReference(string Id, string? LegacyId, string? Sha1);
+    internal sealed record AssetIndexReference(string Id, string? LegacyId, long? Size, HashAlgorithmName Algorithm, string? Hash);
+
+    internal static AssetIndexReference? SelectAssetIndex(AssetIndexReference? previous, JsonElement document)
+    {
+        var descriptor = document.Get("assetIndex");
+        var legacyId = NonEmpty(document.Get("assets").Text());
+        if ((NonEmpty(descriptor.Get("id").Text()) ?? legacyId) is not { } indexId) return previous;
+        var inherited = previous?.Id == indexId ? previous : null;
+        var (algorithm, hash) = StrongestHash(descriptor);
+        var changed = hash is not null && !string.Equals(inherited?.Hash, hash, StringComparison.OrdinalIgnoreCase);
+        return new(indexId, legacyId is null || legacyId == indexId ? inherited?.LegacyId : legacyId,
+            ExpectedSize(descriptor) ?? (changed ? null : inherited?.Size),
+            hash is null && inherited is not null ? inherited.Algorithm : algorithm, hash ?? inherited?.Hash);
+    }
 
     private static (string Assets, string? Id) ValidateAssets(string root, AssetIndexReference? reference, string gameDirectory, CancellationToken ct)
     {
@@ -292,7 +287,7 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         return (LegacyAssetMapping.Prepare(root, id, gameDirectory, index, ct), id);
     }
 
-    private static (string Path, string Id) ResolveAssetIndex(string directory, AssetIndexReference reference)
+    internal static (string Path, string Id) ResolveAssetIndex(string directory, AssetIndexReference reference)
     {
         var id = Segment(reference.Id);
         var canonical = Path.Combine(directory, id + ".json");
@@ -305,16 +300,17 @@ public sealed class LocalGameLauncher(Func<string, CancellationToken, Task<JavaR
         {
             var path = Path.Combine(directory, Segment(alias) + ".json");
             if (!File.Exists(path)) continue;
-            if (reference.Sha1 is { Length: 40 } expected && expected.All(char.IsAsciiHexDigit))
+            if (reference.Hash is { } expected)
             {
                 using var stream = File.OpenRead(path);
-                if (stream.Length <= 16 * 1024 * 1024 && Convert.ToHexString(SHA1.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                if (stream.Length <= 16 * 1024 * 1024 &&
+                    Convert.ToHexString(CryptographicOperations.HashData(reference.Algorithm, stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
                     return (path, alias);
             }
             rejected.Add(Path.GetFileName(path));
         }
 
-        var detail = rejected.Count == 0 ? "" : $" 已找到 {string.Join("、", rejected)}，但 SHA-1 不符或无法核实。";
+        var detail = rejected.Count == 0 ? "" : $" 已找到 {string.Join("、", rejected)}，但摘要不符或无法核实。";
         throw new FileNotFoundException($"缺少当前版本的资源索引，请在原启动器补全：{canonical}。{detail}", canonical);
     }
     private static async Task ExtractNativesAsync(List<(string Path, string[] Exclude)> archives, string target, CancellationToken ct)

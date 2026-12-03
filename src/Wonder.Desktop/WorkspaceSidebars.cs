@@ -94,27 +94,35 @@ public sealed partial class WorkspaceView
 
     private void RebuildSidebars()
     {
-        _sidebarTabs.Clear();
+        foreach (var id in _sidebarTabs.Keys.Where(id => Document.FindArea(id)?.SidebarEdge is null or SidebarEdge.None).ToArray())
+        {
+            Children.Remove(_sidebarTabs[id]);
+            _sidebarTabs.Remove(id);
+        }
         if (Document.FindArea(_expandedSidebarId ?? "")?.SidebarEdge is null or SidebarEdge.None)
             _expandedSidebarId = null;
         foreach (var area in Document.Areas.Where(area => area.SidebarEdge != SidebarEdge.None))
         {
             var vertical = area.SidebarEdge is SidebarEdge.Left or SidebarEdge.Right;
-            var label = new TextBlock
+            if (!_sidebarTabs.TryGetValue(area.Id, out var tab))
             {
-                Text = vertical ? VerticalSidebarTitle(area.Title) : area.Title,
-                FontSize = 11, Foreground = Palette.Muted,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            var tab = new Border { Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = label, ClipToBounds = true, ZIndex = 210 };
+                var label = new TextBlock
+                {
+                    FontSize = 11, Foreground = Palette.Muted,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                tab = new Border { Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = label, ClipToBounds = true, ZIndex = 210 };
+                var id = area.Id;
+                tab.PointerEntered += (_, e) => { _sidebarPointer = e.GetPosition(this); OpenSidebar(id); };
+                _sidebarTabs.Add(id, tab);
+                Children.Add(tab);
+            }
+            ((TextBlock)tab.Child!).Text = vertical ? VerticalSidebarTitle(area.Title) : area.Title;
             AutomationProperties.SetName(tab, "侧边栏 " + area.Title);
             ToolTip.SetTip(tab, area.Title + "\n悬停展开 · 右键可重命名 · 拖大展开区域可恢复功能区");
-            tab.PointerEntered += (_, e) => { _sidebarPointer = e.GetPosition(this); OpenSidebar(area.Id); };
-            _sidebarTabs.Add(area.Id, tab);
-            Children.Add(tab);
         }
-        Children.Add(_sidebarResize);
+        if (_sidebarResize.Parent is null) Children.Add(_sidebarResize);
     }
 
     private static string VerticalSidebarTitle(string title)
@@ -125,7 +133,9 @@ public sealed partial class WorkspaceView
         return string.Join("\n", lines);
     }
 
-    private LayoutSnapshot MeasureWorkspaceTarget(Size size) => WorkspaceLayout.Measure(Document, size.Width, size.Height,
+    private readonly WorkspaceLayoutCache _layoutCache = new();
+
+    private LayoutSnapshot MeasureWorkspaceTarget(Size size) => _layoutCache.Measure(Document, size.Width, size.Height,
         expandedSidebarId: _expandedSidebarId,
         expandedSidebarExtent: _gesture?.SidebarArea != null ? _gesture.SidebarPreviewExtent : _settings.SidebarExtent);
 

@@ -46,6 +46,7 @@ internal sealed class PluginBoardSpaceView : Grid, IDisposable
     internal bool HasViewportFocus => _viewport.HasViewportFocus;
 
     internal bool ConsumeMovement() => _viewport.ConsumeMovement();
+    internal void SetPresentationVisible(bool visible) => _viewport.SetPresentationVisible(visible);
 
     private void ReportStatus(string? error)
     {
@@ -69,11 +70,20 @@ internal sealed class PluginBoardSpaceView : Grid, IDisposable
         private CoreWebView2Controller? _controller;
         private PluginBoardSpace? _space;
         private bool _ready;
+        private bool _visible;
         private bool _disposed;
         private int _generation;
         private nint _window;
         private bool _moved;
         internal bool HasViewportFocus { get; private set; }
+
+        internal void SetPresentationVisible(bool visible)
+        {
+            if (_visible == visible) return;
+            _visible = visible;
+            if (!visible) HasViewportFocus = _moved = false;
+            if (_controller is not null) _controller.IsVisible = visible;
+        }
 
         internal bool ConsumeMovement()
         {
@@ -111,6 +121,7 @@ internal sealed class PluginBoardSpaceView : Grid, IDisposable
                 var controller = await environment.CreateCoreWebView2ControllerAsync(window);
                 if (_disposed || generation != _generation) { controller.Close(); return; }
                 _controller = controller;
+                controller.IsVisible = _visible;
                 var web = controller.CoreWebView2;
                 web.Settings.AreDefaultContextMenusEnabled = false;
                 web.Settings.AreDevToolsEnabled = false;
@@ -168,15 +179,15 @@ internal sealed class PluginBoardSpaceView : Grid, IDisposable
                     SendSpace();
                     break;
                 case "unavailable": Fail(); break;
-                case "focus": HasViewportFocus = true; break;
+                case "focus" when _visible: HasViewportFocus = true; break;
                 case "blur": HasViewportFocus = false; break;
-                case "release": HasViewportFocus = false; release(); break;
-                case "moved": _moved = true; break;
+                case "release" when _visible: HasViewportFocus = false; release(); break;
+                case "moved" when _visible: _moved = true; break;
                 case "pose": state.Pose = root.Clone(); break;
-                case "action" when root.TryGetProperty("id", out var id) && id.GetString() is { } action:
+                case "action" when _visible && root.TryGetProperty("id", out var id) && id.GetString() is { } action:
                     inspect(action, false);
                     break;
-                case "crossed" when root.TryGetProperty("id", out var crossId) && crossId.GetString() is { } crossed &&
+                case "crossed" when _visible && root.TryGetProperty("id", out var crossId) && crossId.GetString() is { } crossed &&
                     _space?.Rooms.Any(room => room.Bridge?.CrossActionId == crossed) == true:
                     inspect(crossed, true);
                     break;

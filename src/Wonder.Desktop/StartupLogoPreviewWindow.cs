@@ -31,7 +31,7 @@ internal sealed class StartupLogoPreviewWindow : ToolWindow
         Title = "开场动画对比 · Wonder Launcher";
         Width = 860; Height = 600; MinWidth = 780; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Palette.Background; Foreground = Palette.Text;
+        PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
         _marks = [new(260, StartupLogoAnimation.SettledTwinkle), new(260, StartupLogoAnimation.FragmentRelease)];
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(24) };

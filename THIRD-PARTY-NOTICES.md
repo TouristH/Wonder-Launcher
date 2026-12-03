@@ -16,7 +16,8 @@
 | [Three.js](https://github.com/mrdoob/three.js/tree/r180) | r180 | MIT；随源码和工作台资源附带原许可 |
 | WebView2 SDK 的 Core 与 Windows 加载器 | 1.0.4314.35 | Microsoft BSD 3-Clause；附原 LICENSE 和 NOTICE。浏览器运行时使用系统安装版本，不随包分发 |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 0.94.1 | MIT |
-| [.NET runtime](https://github.com/dotnet/runtime) | 0.8.0 Windows/Linux 标准版打包 10.0.15；轻量版缺失时下载 10.0.15 | MIT 及其第三方声明；系统安装的 SDK 不属于本项目原创代码 |
+| [.NET runtime](https://github.com/dotnet/runtime) | 0.9.0 Windows/Linux 标准版打包 10.0.15；轻量版缺失时下载 10.0.15 | MIT 及其第三方声明；系统安装的 SDK 不属于本项目原创代码 |
+| Go 运行时与标准库 | Windows/Linux 轻量版的原生入口 | BSD 3-Clause，Copyright 2009 The Go Authors。[包内原文](ThirdPartyLicenses/Go-LICENSE.txt) · [Go 官方许可证](https://go.dev/LICENSE) |
 
 ## 第三方认证运行时组件
 
@@ -38,9 +39,9 @@
 
 ## 原始许可与声明
 
-此前 macOS 试发行所附 x64/arm64 `.NET runtime 10.0.13`、`SkiaSharp.NativeAssets.macOS 3.119.4`、`HarfBuzzSharp.NativeAssets.macOS 8.3.1.3` 的包内原始许可与第三方通知继续保留；同时补齐当前发布脚本所用 macOS x64/arm64 `.NET runtime 10.0.15` 的 NuGet 包内通知。0.8.0 本次交付 Windows/Linux，未进行 macOS 运行验收。源码组织方式参考 HMCL 的平台检测/分发思路，没有复制其实现；Wonder 使用自己的 .NET/Avalonia 工程与平台接口。
+此前 macOS 试发行所附 x64/arm64 `.NET runtime 10.0.13`、`SkiaSharp.NativeAssets.macOS 3.119.4`、`HarfBuzzSharp.NativeAssets.macOS 8.3.1.3` 的包内原始许可与第三方通知继续保留；同时补齐当前发布脚本所用 macOS x64/arm64 `.NET runtime 10.0.15` 的 NuGet 包内通知。0.8.0 交付时在 Windows/Linux 上进行了运行验收。0.9.0 的发行包同样面向这两个平台。源码组织方式参考 HMCL 的平台检测/分发思路，没有复制其实现；Wonder 使用自己的 .NET/Avalonia 工程与平台接口。
 
-0.8.0 为 Windows/Linux x64 `.NET runtime 10.0.15` 增补了实际 NuGet 包中的原始许可与第三方通知，保存在 `ThirdPartyLicenses/` 的同名版本目录中；旧版通知继续保留。轻量包不内置 .NET 二进制，经用户确认下载的微软运行库保留压缩包自带许可。Linux 还包含 `SkiaSharp.NativeAssets.Linux 3.119.4` 与 `HarfBuzzSharp.NativeAssets.Linux 8.3.1.3` 的通知。系统提供的 X11、字体、GIO 与 Secret Service 工具需由用户按发行版安装，不打包进应用。
+Windows/Linux x64 的 `.NET runtime 10.0.15` 原始许可和第三方通知保存在 `ThirdPartyLicenses/` 的同名版本目录中。轻量版首次缺少兼容运行库时，会自动下载微软原包并校验 SHA-512，安装的运行库保留上游包内许可。Linux 还包含 `SkiaSharp.NativeAssets.Linux 3.119.4` 与 `HarfBuzzSharp.NativeAssets.Linux 8.3.1.3` 的通知。系统提供的 X11、字体、GIO 与 Secret Service 工具由用户按发行版安装。
 
 本仓库在 [ThirdPartyLicenses/](ThirdPartyLicenses/) 保留从当前 NuGet 包中复制的 SkiaSharp、HarfBuzzSharp、ANGLE、.NET runtime、Newtonsoft.Json 和 Microsoft 测试平台许可/第三方通知原文。版权归原文所列权利人。上游仅提供包元数据时，清单记录其中的许可表达式或许可链接。
 

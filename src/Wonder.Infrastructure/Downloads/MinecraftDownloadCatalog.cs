@@ -10,7 +10,7 @@ using static Wonder.Infrastructure.LocalFiles;
 namespace Wonder.Infrastructure;
 
 public sealed partial class MinecraftDownloadCatalog(IDownloadEngine engine, Func<string?>? curseForgeApiKey = null,
-    HttpClient? curseForgeHttp = null) : IDownloadCatalog
+    HttpClient? curseForgeHttp = null, Func<string, CancellationToken, Task<JavaRuntime>>? javaProbe = null) : IDownloadCatalog
 {
     private const string Manifest = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private const string Modrinth = "https://api.modrinth.com/v2";

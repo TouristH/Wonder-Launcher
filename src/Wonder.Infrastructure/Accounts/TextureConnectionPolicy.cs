@@ -104,5 +104,5 @@ internal sealed class TextureConnectionPolicy(
         return allowPrivateNetwork || (address.ScopeId == 0 && PublicV6.Contains(address) && !RestrictedV6.Any(range => range.Contains(address)));
     }
 
-    internal static AccountAuthenticationException Blocked() => new("纹理来源指向受限网络，已阻止连接。可在此账户的纹理来源设置中明确允许可信来源。");
+    internal static AccountAuthenticationException Blocked() => new("纹理来源指向受限网络，已阻止连接。");
 }

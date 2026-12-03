@@ -17,7 +17,7 @@ internal sealed partial class DownloadCenterWindow
     private readonly Dictionary<string, TaskCard> _taskCards = [];
     private Control BuildTasksPage()
     {
-        _tasksSummary = PageStyles.Hint(""); _taskStorage = PageStyles.Hint(""); _taskStorage.Foreground = Palette.Error;
+        _tasksSummary = PageStyles.Hint(""); _taskStorage = PageStyles.Error();
         _taskFilter = Choice("下载任务筛选", ["全部任务", "进行中与已暂停", "已完成", "失败与已取消"]); _taskFilter.SelectedIndex = 0;
         _taskFilter.SelectionChanged += (_, _) => RefreshTasks();
         _taskList = new StackPanel { Spacing = 12 };
@@ -81,22 +81,21 @@ internal sealed partial class DownloadCenterWindow
     {
         public Border Surface { get; }
         private readonly TextBlock _state, _stage, _metrics, _error;
-        private readonly SelectableTextBlock _path;
+        private readonly TextBlock _path;
         private readonly ProgressBar _progress;
         private readonly Button _pause, _resume, _cancel, _retry, _open;
         private DownloadTaskSnapshot _task;
         public TaskCard(DownloadCenterWindow owner, DownloadTaskSnapshot task)
         {
             _task = task;
-            _state = PageStyles.Hint(""); _state.Foreground = Palette.Accent;
+            _state = PageStyles.Body("", TextTone.Accent);
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             var title = PageStyles.SectionTitle(task.Title); title.Margin = new Thickness(0, 0, 14, 0); header.Children.Add(title);
             Grid.SetColumn(_state, 1); header.Children.Add(_state);
             _stage = PageStyles.Hint(""); _metrics = PageStyles.Hint("");
-            _error = PageStyles.Hint(""); _error.Foreground = Palette.Error;
-            _path = new SelectableTextBlock { FontSize = 12, FontFamily = PageStyles.MonoFamily, Foreground = Palette.Muted, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-            _progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6 };
-            AutomationProperties.SetName(_progress, "下载进度·" + task.Id);
+            _error = PageStyles.Error();
+            _path = PageStyles.Code("", selectable: true);
+            _progress = PageStyles.ProgressBar("下载进度·" + task.Id);
             _pause = ActionButton("暂停", () => owner.RunTaskAction(() => owner._downloads.Pause(task.Id)));
             _resume = ActionButton("继续", () => owner.RunTaskAction(() => owner._downloads.Resume(task.Id)));
             _cancel = ActionButton("取消下载", () => owner.RunTaskAction(() => owner._downloads.Cancel(task.Id)));

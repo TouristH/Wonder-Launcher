@@ -22,10 +22,12 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
     private readonly Window _owner;
     private readonly Action<string, InstanceContentKind>? _browseResources;
     private readonly StackPanel _categories = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly ComboBox _categoryPicker = new() { HorizontalAlignment = HorizontalAlignment.Stretch, IsVisible = false };
+    private readonly Button _showDetails, _backToList;
     private readonly TextBox _search = new() { MaxLength = 200 };
     private readonly ListBox _list = new() { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
     private readonly TextBlock _empty = PageStyles.Hint("");
-    private readonly TextBlock _status = PageStyles.Hint("");
+    private readonly StatusTextBlock _status = new();
     private readonly StackPanel _details = new() { Spacing = 11 };
     private readonly SemaphoreSlim _previewReads = new(2);
     private readonly Button _browse, _refresh, _toggle, _delete, _largePreview;
@@ -34,6 +36,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
     private IReadOnlyList<InstanceContent> _items = [];
     private CancellationTokenSource? _read;
     private bool _working, _closed;
+    private Window? _dialog;
 
     public InstanceContentPage(InstanceService service, Window owner, Action<string, InstanceContentKind>? browseResources = null)
     {
@@ -50,6 +53,15 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             _categories.Children.Add(tab);
         }
         layout.Children.Add(_categories);
+        var kinds = Enum.GetValues<InstanceContentKind>();
+        _categoryPicker.ItemsSource = kinds;
+        _categoryPicker.ItemTemplate = new FuncDataTemplate<InstanceContentKind>((kind, _) => new TextBlock { Text = CategoryName(kind) });
+        AutomationProperties.SetName(_categoryPicker, "资源类别");
+        _categoryPicker.SelectionChanged += (_, _) =>
+        {
+            if (_categoryPicker.SelectedItem is InstanceContentKind kind && kind != _kind) SelectKind(kind);
+        };
+        layout.Children.Add(_categoryPicker);
 
         var toolbar = new Grid
         {
@@ -71,7 +83,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
         layout.Children.Add(toolbar);
 
         var panels = new Grid { ColumnDefinitions = new ColumnDefinitions("1.15*,12,*") };
-        var listBody = new Grid();
+        var listBody = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         AutomationProperties.SetName(_list, "本地资源列表");
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
         _list.Styles.Add(new Style(selector => selector.OfType<ListBoxItem>())
@@ -86,7 +98,8 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
         _empty.TextAlignment = TextAlignment.Center;
         _empty.Margin = new Thickness(12);
         listBody.Children.Add(_empty);
-        panels.Children.Add(PageStyles.Card(listBody, new Thickness(7)));
+        var listCard = PageStyles.Card(listBody, new Thickness(7));
+        panels.Children.Add(listCard);
 
         var detailBody = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         detailBody.Children.Add(new ScrollViewer
@@ -95,7 +108,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             Padding = new Thickness(0, 0, 6, 0),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
-        var detailActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
+        var detailActions = new WrapPanel { ItemSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         _toggle = ActionButton("禁用", () => UiOperation.Start(ToggleAsync, () => _closed), "启用或禁用资源");
         _largePreview = ActionButton("查看大图", () => UiOperation.Start(ShowScreenshotAsync, () => _closed));
         _delete = ActionButton("删除…", () => UiOperation.Start(DeleteAsync, () => _closed), "删除资源");
@@ -108,6 +121,30 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
         var detailCard = PageStyles.Card(detailBody, new Thickness(16));
         Grid.SetColumn(detailCard, 2);
         panels.Children.Add(detailCard);
+        _showDetails = ActionButton("查看资源详情", () => { ShowCompactDetail(true); _backToList?.Focus(); });
+        _backToList = ActionButton("返回资源列表", () => { ShowCompactDetail(false); _list.Focus(); });
+        Grid.SetRow(_showDetails, 1);
+        listBody.Children.Add(_showDetails);
+        detailActions.Children.Insert(0, _backToList);
+        _showDetails.IsVisible = _backToList.IsVisible = false;
+        void ShowCompactDetail(bool value)
+        {
+            listCard.IsVisible = !_categoryPicker.IsVisible || !value;
+            detailCard.IsVisible = !_categoryPicker.IsVisible || value;
+        }
+        SizeChanged += (_, args) =>
+        {
+            var compact = args.NewSize.Width < 620;
+            if (_categoryPicker.IsVisible == compact) return;
+            var keepDetail = detailCard.IsKeyboardFocusWithin;
+            _categoryPicker.IsVisible = _showDetails.IsVisible = _backToList.IsVisible = compact;
+            _categories.IsVisible = !compact;
+            panels.ColumnDefinitions[0].Width = compact ? GridLength.Star : new GridLength(1.15, GridUnitType.Star);
+            panels.ColumnDefinitions[1].Width = new GridLength(compact ? 0 : 12);
+            panels.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Star;
+            Grid.SetColumn(detailCard, compact ? 0 : 2);
+            ShowCompactDetail(keepDetail);
+        };
         Grid.SetRow(panels, 2);
         layout.Children.Add(panels);
 
@@ -147,6 +184,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             ClearItems();
             Refresh();
         }
+        _categoryPicker.SelectedItem = kind;
         UpdateActions();
     }
 
@@ -208,9 +246,9 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             ?? visible.FirstOrDefault();
         _empty.IsVisible = visible.Count == 0;
         _empty.Text = _instance is null ? "选择实例后查看资源" : _read is not null ? "正在读取…" :
-            _status.Foreground == Palette.Error ? "未能读取资源" :
+            _status.IsError ? "未能读取资源" :
             query.Length == 0 || _items.Count == 0 ? "此实例还没有" + CategoryName(_kind) : "没有符合搜索条件的资源";
-        if (_read is null && _status.Foreground != Palette.Error)
+        if (_read is null && !_status.IsError)
             SetStatus(_instance is null ? "" : $"显示 {visible.Count} / {_items.Count} 项");
         UpdateDetails();
     }
@@ -231,13 +269,13 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
         };
         row.Children.Add(Preview(item, 36));
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(SingleLine(item.Title, semiBold: true));
-        text.Children.Add(SingleLine(item.FileName));
+        text.Children.Add(SingleLine(item.Title, row, semiBold: true));
+        text.Children.Add(SingleLine(item.FileName, row));
         Grid.SetColumn(text, 2);
         row.Children.Add(text);
         if (item.Kind != InstanceContentKind.Screenshot)
         {
-            var state = SingleLine(StateText(item));
+            var state = SingleLine(StateText(item), row);
             state.Foreground = item.Enabled ? Palette.Accent : Palette.Muted;
             state.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(state, 4);
@@ -273,7 +311,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             if (screenshot)
                 _details.Children.Add(Preview(item, 60, stretch: true));
             if (!string.IsNullOrWhiteSpace(item.Description))
-                _details.Children.Add(new SelectableTextBlock { Text = item.Description, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Muted });
+                _details.Children.Add(PageStyles.Body(item.Description, TextTone.Muted, selectable: true));
             foreach (var detail in item.Details) AddDetail(detail.Label, detail.Value);
             AddDetail(item.IsDirectory ? "目录名称" : "文件名称", item.FileName);
             if (item.Size is { } size) AddDetail("文件大小", size.ToString("N0", CultureInfo.CurrentCulture) + " 字节");
@@ -425,7 +463,9 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
             dialog.Close();
             args.Handled = true;
         };
-        await dialog.ShowDialog(_owner);
+        _dialog = dialog;
+        try { await dialog.ShowDialog(_owner); }
+        finally { _dialog = null; }
     }
 
     private async Task DeleteAsync()
@@ -447,9 +487,10 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
                 var deleted = await _service.DeleteContentAsync(instance.Id, item);
                 return deleted ? null : _service.Error ?? "删除未完成。";
             }, instructions: "请核对文件或目录路径，然后输入小写 sure 确认移入系统回收站。") { FontFamily = _owner.FontFamily };
+            _dialog = dialog;
             if (await dialog.ShowDialog<bool>(_owner) && IsCurrent(instance, item.Kind)) await ReadAsync();
         }
-        finally { _working = false; UpdateActions(); }
+        finally { _dialog = null; _working = false; UpdateActions(); }
     }
 
     private bool IsCurrent(GameInstance instance, InstanceContentKind kind) =>
@@ -459,10 +500,14 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
     private void UpdateActions()
     {
         var canRead = _instance is not null && !_working;
-        _categories.IsEnabled = _search.IsEnabled = _refresh.IsEnabled = _list.IsEnabled = canRead;
-        _browse.IsVisible = _browseResources is not null && _kind is not (InstanceContentKind.World or InstanceContentKind.Screenshot);
+        _categories.IsEnabled = _categoryPicker.IsEnabled = _search.IsEnabled = _refresh.IsEnabled = _list.IsEnabled = canRead;
+        _browse.IsVisible = _browseResources is not null && _kind != InstanceContentKind.Screenshot;
+        var browseLabel = _kind == InstanceContentKind.World ? "搜索数据包…" : "搜索在线资源…";
+        _browse.Content = browseLabel;
+        AutomationProperties.SetName(_browse, browseLabel);
         _browse.IsEnabled = canRead && !_service.IsBusy;
         var item = _list.SelectedItem as InstanceContent;
+        _showDetails.IsEnabled = item is not null;
         _delete.IsVisible = item is not null;
         _toggle.IsVisible = item is not null && item.Kind != InstanceContentKind.Screenshot;
         _largePreview.IsVisible = item?.Kind == InstanceContentKind.Screenshot;
@@ -477,7 +522,7 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
     private void SetStatus(string message, bool error = false)
     {
         _status.Text = message;
-        _status.Foreground = error ? Palette.Error : Palette.Muted;
+        _status.IsError = error;
     }
 
     private static string CategoryName(InstanceContentKind kind) => kind switch
@@ -494,24 +539,20 @@ internal sealed class InstanceContentPage : UserControl, IDisposable
         ? item.Enabled ? "地图可见" : "地图已隐藏"
         : item.Enabled ? "已启用" : "已禁用";
 
-    private static TextBlock SingleLine(string text, bool semiBold = false) => new()
+    private static TextBlock SingleLine(string text, Control row, bool semiBold = false) => new HoverScrollTextBlock
     {
         Text = text, Foreground = semiBold ? Palette.Text : Palette.Muted, FontSize = semiBold ? 14 : 12,
         FontWeight = semiBold ? FontWeight.SemiBold : FontWeight.Normal,
-        TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap
+        HoverTarget = row
     };
 
-    private static Button ActionButton(string text, Action action, string? automationName = null)
-    {
-        var button = new Button { Content = text, MinHeight = 34 };
-        AutomationProperties.SetName(button, automationName ?? text);
-        button.Click += (_, _) => action();
-        return button;
-    }
+    private static Button ActionButton(string text, Action action, string? automationName = null) =>
+        PageStyles.Button(text, automationName ?? text, action, margin: new Thickness(0));
 
     public void Dispose()
     {
         _closed = true;
+        _dialog?.Close();
         _read?.Cancel();
         _read = null;
         _instance = null;

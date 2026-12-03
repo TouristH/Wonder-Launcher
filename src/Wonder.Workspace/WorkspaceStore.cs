@@ -9,15 +9,16 @@ namespace Wonder.Workspace;
 
 public sealed class WorkspaceStore
 {
-    private const int MaximumFileBytes = 2 * 1024 * 1024;
+    internal const int MaximumFileBytes = 2 * 1024 * 1024;
     private readonly string path;
     private readonly FileOperations files;
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         MaxDepth = 64,
         AllowDuplicateProperties = false,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter<ComponentVariant>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
     public WorkspaceStore(string path) : this(path, new FileOperations()) { }
@@ -38,12 +39,14 @@ public sealed class WorkspaceStore
                 throw Invalid("文件超过 2 MiB 限制。");
             var json = JsonNode.Parse(stream, documentOptions: new JsonDocumentOptions { MaxDepth = 64, AllowDuplicateProperties = false }) as JsonObject
                 ?? throw Invalid("内容为空。");
-            if (json["version"] is not JsonValue versionValue || !versionValue.TryGetValue<int>(out var version) || version is not (1 or 2 or 3))
+            if (json["version"] is not JsonValue versionValue || !versionValue.TryGetValue<int>(out var version) || version is not (1 or 2 or 3 or 4))
                 throw Invalid("不支持此文件版本。");
             if (version is 1 or 2)
                 MigrateLegacyComponents(json);
             var document = json.Deserialize<WorkspaceDocument>(JsonOptions) ?? throw Invalid("内容为空。");
             Validate(document);
+            if (version < 4 && document.StorageVersion == 4)
+                throw Invalid("快捷方式形态需要工作区版本 4。");
             if (version is 1 or 2)
             {
                 document.Library.RemoveAll(item => IsPreviewSample(item.DefinitionId));
@@ -66,7 +69,7 @@ public sealed class WorkspaceStore
         Validate(document);
         document.EnsureLibrary();
         Validate(document);
-        var savedDocument = new WorkspaceDocument { Version = 3, Root = document.Root, Library = document.Library };
+        var savedDocument = new WorkspaceDocument { Version = document.StorageVersion, Root = document.Root, Library = document.Library };
         var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
@@ -94,7 +97,7 @@ public sealed class WorkspaceStore
                 }
             }
             files.Commit(temporaryPath, path);
-            document.Version = 3;
+            document.Version = savedDocument.Version;
         }
         catch (Exception error) { saveError = error; throw; }
         finally
@@ -120,7 +123,7 @@ public sealed class WorkspaceStore
         var snapshot = new WorkspaceDocument
         {
             Version = document.Version,
-            Root = CopyNode(document.Root),
+            Root = CopyLayout(document.Root),
             Library = document.Library.Select(item => new ComponentItem
             {
                 Id = item.Id, DefinitionId = item.DefinitionId, X = item.X, Y = item.Y,
@@ -131,20 +134,25 @@ public sealed class WorkspaceStore
         Validate(snapshot);
         return snapshot;
 
-        static LayoutNode? CopyNode(LayoutNode? node) => node is null ? null : new LayoutNode
+    }
+
+    internal static LayoutNode? CopyLayout(LayoutNode? node, bool newIds = false, Func<ComponentItem, string?>? applicationId = null)
+    {
+        string Id(string original) => newIds ? Guid.NewGuid().ToString("N") : original;
+        return node is null ? null : new LayoutNode
         {
-            Id = node.Id, Axis = node.Axis, Ratio = node.Ratio,
-            First = CopyNode(node.First), Second = CopyNode(node.Second),
+            Id = Id(node.Id), Axis = node.Axis, Ratio = node.Ratio,
+            First = CopyLayout(node.First, newIds, applicationId), Second = CopyLayout(node.Second, newIds, applicationId),
             Area = node.Area is null ? null : new Area
             {
-                Id = node.Area.Id, Title = node.Area.Title,
+                Id = Id(node.Area.Id), Title = node.Area.Title,
                 PluginBoardDefinitionId = node.Area.PluginBoardDefinitionId, PluginBoardPaused = node.Area.PluginBoardPaused,
                 SidebarEdge = node.Area.SidebarEdge, SidebarExtent = node.Area.SidebarExtent,
                 CenterX = node.Area.CenterX, CenterY = node.Area.CenterY,
                 Components = node.Area.Components.Select(item => new ComponentItem
                 {
-                    Id = item.Id, DefinitionId = item.DefinitionId, ApplicationId = item.ApplicationId,
-                    X = item.X, Y = item.Y
+                    Id = Id(item.Id), DefinitionId = item.DefinitionId, ApplicationId = applicationId is null ? item.ApplicationId : applicationId(item),
+                    X = item.X, Y = item.Y, RequestedVariant = item.RequestedVariant
                 }).ToList()
             }
         };
@@ -163,9 +171,9 @@ public sealed class WorkspaceStore
         public virtual void DeleteTemporary(string path) => File.Delete(path);
     }
 
-    private static void Validate(WorkspaceDocument document)
+    internal static void Validate(WorkspaceDocument document, bool validateApplicationState = true)
     {
-        if (document.Version is not (1 or 2 or 3))
+        if (document.Version is not (1 or 2 or 3 or 4))
             throw Invalid("不支持此文件版本。");
 
         var identities = new HashSet<string>(StringComparer.Ordinal);
@@ -177,8 +185,8 @@ public sealed class WorkspaceStore
             throw Invalid("组件库无效或应用数量超出限制。");
         foreach (var application in document.Library)
         {
-            if (application is null || application.ApplicationId is not null || !ReferenceEquals(application.Application, application) ||
-                !ComponentIds.IsValid(application.DefinitionId) || !application.IsStateValid() ||
+            if (application is null || application.ApplicationId is not null || application.RequestedVariant.HasValue || !ReferenceEquals(application.Application, application) ||
+                !ComponentIds.IsValid(application.DefinitionId) || (validateApplicationState && !application.IsStateValid()) ||
                 !ValidPosition(application.X, document.Version) || !ValidPosition(application.Y, document.Version))
                 throw Invalid("组件库应用的种类、坐标或引用无效。");
             Identity(application.Id);
@@ -231,6 +239,7 @@ public sealed class WorkspaceStore
                     throw Invalid("组件为空或总数超过 1024。");
                 Identity(component.Id);
                 if (!ComponentIds.IsValid(component.DefinitionId) || component.HasLocalState ||
+                    (component.RequestedVariant is { } variant && !Enum.IsDefined(variant)) ||
                     !ValidPosition(component.X, document.Version) || !ValidPosition(component.Y, document.Version))
                     throw Invalid("组件种类或坐标无效。");
                 if (component.ApplicationId is not null &&

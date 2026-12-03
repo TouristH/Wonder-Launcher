@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 using System.Globalization;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -15,9 +16,20 @@ namespace Wonder.Desktop.Components;
 
 internal static class DownloadComponents
 {
-    public static void Register(ComponentRegistry registry, DownloadService service, Action openCenter) =>
-        registry.Register(new(ComponentIds.Downloads, "下载", "安装游戏、加载器、模组、整合包、资源包与光影，管理后台下载任务。", 14 * ComponentGrid.Unit, 7 * ComponentGrid.Unit),
+    public static void Register(ComponentRegistry registry, DownloadService service, Action openCenter)
+    {
+        registry.Register(new(ComponentIds.Downloads, "下载", "安装游戏、加载器、模组、整合包、资源包、光影与数据包，管理后台下载任务。", 14 * ComponentGrid.Unit, 7 * ComponentGrid.Unit),
             _ => new Runtime(service, openCenter), Present, new("open"));
+        registry.RegisterVariant(ComponentIds.Downloads, ComponentVariant.Bar, new Size(340, 48), context =>
+            ComponentContent.SummaryBar(context, "打开下载中心", values =>
+            {
+                if (values.GetValueOrDefault("active") != "true" && values.GetValueOrDefault("status") is { Length: > 0 } status)
+                    return status;
+                return string.Join(" · ", new[] { values.GetValueOrDefault("title", "没有进行中的下载"), values.GetValueOrDefault("metrics") }
+                    .Where(text => !string.IsNullOrEmpty(text)));
+            }, _ => context.Invoke("open"), values => string.Join("\n", new[] { "title", "status", "metrics", "source" }
+                .Select(key => values.GetValueOrDefault(key)).Where(text => !string.IsNullOrEmpty(text)))));
+    }
 
     private static ComponentContent Present(ComponentPresentationContext context)
     {
@@ -29,8 +41,7 @@ internal static class DownloadComponents
         var title = new TextBlock { FontSize = 13, LineHeight = 17, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis };
         var status = Label(); status.TextWrapping = TextWrapping.Wrap; status.MaxLines = 2;
         var metrics = Label();
-        var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6 };
-        AutomationProperties.SetName(progress, "当前下载步骤进度");
+        var progress = PageStyles.ProgressBar("当前下载步骤进度");
         body.Children.Add(header); body.Children.Add(title); body.Children.Add(status); body.Children.Add(metrics); body.Children.Add(progress);
         void Refresh()
         {

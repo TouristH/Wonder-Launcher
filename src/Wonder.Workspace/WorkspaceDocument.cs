@@ -8,6 +8,8 @@ namespace Wonder.Workspace;
 public enum SplitAxis { Horizontal, Vertical }
 public enum AreaPlacement { Left, Right, Top, Bottom }
 public enum SidebarEdge { None, Left, Right, Top, Bottom }
+public enum ComponentVariant { Compact, Icon, Bar, Card, Panel }
+public enum ComponentLayoutMode { Free, Fill }
 
 public sealed class ComponentItem
 {
@@ -17,6 +19,11 @@ public sealed class ComponentItem
     [JsonRequired] public string Id { get; set; } = Guid.NewGuid().ToString("N");
     [JsonRequired] public string DefinitionId { get; set; } = string.Empty;
     public string? ApplicationId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComponentVariant? RequestedVariant { get; set; }
+    // A saved fill slot survives temporary loss of its presenter.
+    [JsonIgnore] public ComponentLayoutMode LayoutMode => RequestedVariant == ComponentVariant.Panel
+        ? ComponentLayoutMode.Fill : ComponentLayoutMode.Free;
     [JsonIgnore] public ComponentItem Application => application ?? this;
     [JsonIgnore] public Dictionary<string, string> State
     {
@@ -88,6 +95,7 @@ public sealed class WorkspaceDocument
     [JsonRequired] public LayoutNode? Root { get; set; }
     public List<ComponentItem> Library { get; set; } = [];
     [JsonIgnore] public IEnumerable<Area> Areas => Nodes(Root).Where(node => node.Area is not null).Select(node => node.Area!);
+    [JsonIgnore] public int StorageVersion => Areas.Any(area => area.Components.Any(item => item.RequestedVariant.HasValue)) ? 4 : 3;
     public static WorkspaceDocument CreateEmpty()
     {
         var document = new WorkspaceDocument();

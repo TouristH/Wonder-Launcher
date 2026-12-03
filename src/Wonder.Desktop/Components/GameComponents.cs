@@ -19,7 +19,8 @@ namespace Wonder.Desktop.Components;
 
 internal static class GameComponents
 {
-    public static void Register(ComponentRegistry registry, InstanceService service, Action openManager, AccountService? accounts = null)
+    public static void Register(ComponentRegistry registry, InstanceService service, Action openManager, AccountService? accounts = null,
+        Action<string, InstanceContentKind>? browseResources = null)
     {
         LaunchStatusWindow? statusWindow = null;
         void OpenStatus(Window? owner)
@@ -36,12 +37,48 @@ internal static class GameComponents
             _ => new Runtime(service, openManager, accounts), context => PresentLaunch(context, accounts is not null), new("manage", Title: "游戏实例"));
         registry.Register(new(ComponentIds.LaunchLog, "启动日志", "查看实时启动状态和最近 200 行日志，取消启动准备或打开完整状态窗口。", 20 * ComponentGrid.Unit, 13 * ComponentGrid.Unit),
             _ => new Runtime(service, openManager, accounts, includeLogs: true), context => PresentLog(context, OpenStatus), new(OpenPage: OpenStatus));
+        registry.RegisterVariant(ComponentIds.LaunchLog, ComponentVariant.Bar, new Size(300, 48), context =>
+            ComponentContent.SummaryBar(context, "查看启动状态", values => values.GetValueOrDefault("phase") switch
+            {
+                "Preparing" => values.GetValueOrDefault("status") ?? "正在准备启动", "Running" => "游戏运行中", "Exited" => "游戏已退出",
+                "Failed" => "启动失败", _ => "尚未启动游戏"
+            }, button => OpenStatus(TopLevel.GetTopLevel(button) as Window),
+                values => string.Join("\n", new[] { values.GetValueOrDefault("status"), values.GetValueOrDefault("error") }
+                    .Where(line => !string.IsNullOrWhiteSpace(line)))));
+        registry.RegisterVariant(ComponentIds.Launch, ComponentVariant.Bar, new Size(260, 52), context => LaunchShortcut(context, false));
+        registry.RegisterVariant(ComponentIds.Launch, ComponentVariant.Icon, new Size(64, 64),
+            context => LaunchShortcut(context, true), shape: UI.WonderShape.Ellipse);
+        registry.RegisterVariant(ComponentIds.Instances, ComponentVariant.Panel, new Size(400, 300), context =>
+        {
+            var panel = new InstanceSelectionPanel(context, service, browseResources);
+            return ComponentContent.Card(panel, panel.Refresh, point => point.Y < 32, panel.CloseDetail);
+        });
+    }
+
+    private static ComponentContent LaunchShortcut(ComponentPresentationContext context, bool icon)
+    {
+        var glyph = icon ? new TextBlock { FontSize = 21, Foreground = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center } : null;
+        var shaped = glyph is null ? null : new ShapeButton(WonderMotion.Clock, context.Outline!, new(context.Definition.Width, context.Definition.Height), glyph);
+        var button = shaped ?? new Button { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center };
+        AutomationProperties.SetName(button, "启动游戏");
+        button.Click += (_, _) => context.Invoke("launch");
+        void Refresh()
+        {
+            var marker = context.Get("phase") switch { "Preparing" => "…", "Running" => "●", _ => "▶" };
+            if (glyph is not null) glyph.Text = marker;
+            else button.Content = marker + "  " + context.Get("name", "尚未选择实例");
+            button.IsEnabled = !context.IsPreview && context.Get("can-launch") == "true";
+            ToolTip.SetTip(button, context.Get("name") + " · " + context.Get("status"));
+        }
+        return new ComponentContent(button, Refresh, selected => shaped?.SetSelected(selected));
     }
 
     private static ComponentContent PresentLaunch(ComponentPresentationContext context, bool accountAware)
     {
         var body = new StackPanel { Spacing = 7, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        var action = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Palette.Accent };
+        var action = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Palette.Accent, TextTrimming = TextTrimming.CharacterEllipsis };
         var name = new TextBlock { FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis };
         var detail = Label(); detail.MaxLines = 2;
         var icon = new InstanceIconView(30);
@@ -54,7 +91,7 @@ internal static class GameComponents
             icon.SetIcon(context.Get("icon-path"), context.Get("icon-key", "minecraft"));
             detail.Text = context.Get("version", "请先在实例管理中选择实例") + "\n" +
                 context.Get("account-kind", "离线模式") + " · " + context.Get("username", "Player");
-            action.Text = context.Get("phase") switch { "Preparing" => "正在准备…", "Running" => "游戏运行中", _ => "▶  启动游戏" };
+            action.Text = context.Get("phase") switch { "Preparing" => context.Get("status", "正在准备…"), "Running" => "游戏运行中", _ => "▶  启动游戏" };
         }
         return ComponentContent.ActionCard(context, body, accountAware ? "启动所选账户游戏" : "离线启动游戏", "launch",
             Refresh, () => context.Get("can-launch") == "true", () => name.Text + "\n" + detail.Text);
@@ -64,7 +101,8 @@ internal static class GameComponents
     {
         var layout = new Grid { RowDefinitions = new RowDefinitions("38,Auto,*,Auto") };
         layout.Children.Add(new TextBlock { Text = "启动日志", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Accent, Margin = new Thickness(15, 10, 15, 0) });
-        var status = Label(); status.Margin = new Thickness(15, 0, 15, 8); status.MaxLines = 3;
+        var status = new StatusTextBlock { FontSize = 11, LineHeight = double.NaN, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(15, 0, 15, 8), MaxLines = 3 };
         AutomationProperties.SetName(status, "当前启动状态"); Grid.SetRow(status, 1); layout.Children.Add(status);
         var logs = new TextBox
         {
@@ -86,7 +124,7 @@ internal static class GameComponents
         {
             var error = context.Get("error");
             status.Text = context.Get("status", "尚未启动游戏") + (error.Length > 0 ? "\n" + error : "");
-            status.Foreground = error.Length > 0 ? Palette.Error : Palette.Muted; ToolTip.SetTip(status, status.Text);
+            status.IsError = error.Length > 0; ToolTip.SetTip(status, status.Text);
             var text = context.Get("logs");
             if (logs.Text != text) { logs.Text = text; logs.CaretIndex = text.Length; }
             cancel.IsVisible = context.Get("phase") == "Preparing";
@@ -148,10 +186,10 @@ internal static class GameComponents
         Refresh(); return ComponentContent.Card(layout, Refresh, point => point.Y < 30);
     }
 
-    private static (string Id, string Name, string Version, string Root, string? Icon) ChoiceKey(GameInstance item) =>
+    internal static (string Id, string Name, string Version, string Root, string? Icon) ChoiceKey(GameInstance item) =>
         (item.Id, item.Name, item.VersionLabel, item.RootDirectory, item.PresetIconPath);
 
-    private static Control InstanceChoice(GameInstance? item)
+    internal static Control InstanceChoice(GameInstance? item)
     {
         if (item is null) return new TextBlock();
         var icon = new InstanceIconView(23);
@@ -164,11 +202,10 @@ internal static class GameComponents
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                new TextBlock { Text = item.Name, FontSize = 12, LineHeight = 16, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = item.VersionLabel, FontSize = 11, LineHeight = 14, Foreground = Palette.Muted, TextTrimming = TextTrimming.CharacterEllipsis }
+                new HoverScrollTextBlock { Text = item.Name, FontSize = 12, LineHeight = 16 },
+                new HoverScrollTextBlock { Text = item.VersionLabel, FontSize = 11, LineHeight = 14, Foreground = Palette.Muted }
             }
         };
-        ToolTip.SetTip(row, item.Name + " · " + item.VersionLabel);
         Grid.SetColumn(caption, 2); row.Children.Add(caption);
         return row;
     }
@@ -211,6 +248,9 @@ internal static class GameComponents
         public void Invoke(string actionId, string? value)
         {
             if (actionId == "manage") openManager();
+            else if (actionId == "select-directory" && value is not null) service.SelectGameDirectory(value);
+            else if (actionId == "rescan-directory" && !service.IsBusy && !service.IsReadBlocked && service.SelectedGameDirectory is { } directory)
+                UiOperation.Start(() => service.ReadGameDirectoryAsync(directory));
             else if (actionId == "select" && value is not null) UiOperation.Start(() => service.SelectAsync(value));
             else if (actionId == "launch") UiOperation.Start(() => service.LaunchSelectedAsync());
             else if (actionId == "cancel") service.CancelPreparation();

@@ -29,20 +29,19 @@ internal sealed class FloatingComponentPreview : IDisposable
     private TopLevel? _popupRoot;
     private readonly ComponentView _preview;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
-    private readonly Vector _grabOffset;
+    private readonly ComponentGrabAnchor _anchor;
     private readonly X11FloatingPreview? _x11;
     private bool _disposed;
     private bool _closed;
 
-    private FloatingComponentPreview(Window owner, WorkspaceView workspace, ComponentItem item, Vector grabOffset, X11FloatingPreview? x11)
+    private FloatingComponentPreview(Window owner, WorkspaceView workspace, ComponentItem item, ComponentGrabAnchor anchor, X11FloatingPreview? x11)
     {
         _owner = owner;
         _workspace = workspace;
         _x11 = x11;
         _preview = workspace.CreateLibraryPreview(item);
         var size = _preview.Footprint;
-        var definition = workspace.Components.GetDefinition(item);
-        _grabOffset = grabOffset * (size.Width / definition.Width);
+        _anchor = anchor;
         if (x11 is null)
         {
             _window = new Window
@@ -93,7 +92,7 @@ internal sealed class FloatingComponentPreview : IDisposable
         _owner.Closed += OwnerClosed;
     }
 
-    internal static FloatingComponentPreview? TryShow(Control source, WorkspaceView workspace, ComponentItem item, Vector grabOffset)
+    internal static FloatingComponentPreview? TryShow(Control source, WorkspaceView workspace, ComponentItem item, ComponentGrabAnchor anchor)
     {
         if (TopLevel.GetTopLevel(source) is not Window owner) return null;
         var handleType = owner.TryGetPlatformHandle()?.HandleDescriptor;
@@ -104,7 +103,7 @@ internal sealed class FloatingComponentPreview : IDisposable
         FloatingComponentPreview? preview = null;
         try
         {
-            preview = new FloatingComponentPreview(owner, workspace, item, grabOffset, x11);
+            preview = new FloatingComponentPreview(owner, workspace, item, anchor, x11);
             var scale = owner.Screens.ScreenFromPoint(cursor)?.Scaling ?? owner.RenderScaling;
             preview.PlaceAt(cursor, scale);
             if (preview._popup is { } popup && x11 is not null)
@@ -143,8 +142,8 @@ internal sealed class FloatingComponentPreview : IDisposable
         }
     }
 
-    internal static FloatingComponentPreview? TryShow(WorkspaceView workspace, ComponentItem item, Vector grabOffset) =>
-        TryShow(workspace, workspace, item, grabOffset);
+    internal static FloatingComponentPreview? TryShow(WorkspaceView workspace, ComponentItem item, ComponentGrabAnchor anchor) =>
+        TryShow(workspace, workspace, item, anchor);
 
     private static IntPtr IgnoreHitTesting(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -156,13 +155,7 @@ internal sealed class FloatingComponentPreview : IDisposable
     private void MoveToCursor()
     {
         if (!_disposed && TryGetCursor(_x11, out var cursor))
-        {
-            _workspace.ConfigureComponentPreview(_preview, cursor);
-            var size = _preview.Footprint;
-            if (_window != null) { _window.Width = size.Width; _window.Height = size.Height; }
-            if (_popup != null) { _popup.Width = size.Width; _popup.Height = size.Height; }
             PlaceAt(cursor, _window?.RenderScaling ?? _popupRoot?.RenderScaling ?? _owner.RenderScaling);
-        }
     }
 
     internal bool IsX11WindowAt(Window window, PixelPoint point) => !_disposed && _x11?.Contains(window, point) == true;
@@ -177,11 +170,16 @@ internal sealed class FloatingComponentPreview : IDisposable
 
     private void PlaceAt(PixelPoint cursor, double scale)
     {
+        _workspace.ConfigureComponentPreview(_preview, cursor);
+        var size = _preview.Footprint;
+        if (_window != null) { _window.Width = size.Width; _window.Height = size.Height; }
+        if (_popup != null) { _popup.Width = size.Width; _popup.Height = size.Height; }
         // Position is in physical screen pixels, while the preview and grab offset are in DIPs.
         // Read the floating window's current scaling on every move, including after a DPI change.
+        var grabOffset = _anchor.OffsetFor(_preview.EffectiveVariant, size, _workspace.ComponentScale);
         var origin = new PixelPoint(
-            cursor.X + (int)Math.Round((_grabOffset.X - _preview.Footprint.Width / 2) * scale),
-            cursor.Y + (int)Math.Round((_grabOffset.Y - _preview.Footprint.Height / 2) * scale));
+            cursor.X + (int)Math.Round((grabOffset.X - size.Width / 2) * scale),
+            cursor.Y + (int)Math.Round((grabOffset.Y - size.Height / 2) * scale));
         if (_window is { } window && origin != window.Position) window.Position = origin;
         if (_popup is { } popup)
         {

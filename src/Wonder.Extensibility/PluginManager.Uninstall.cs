@@ -11,8 +11,7 @@ public sealed partial class PluginManager
     public void Uninstall(string id) => Change(() =>
     {
         var local = RequireInstalled(id);
-        if (_failedStops.Contains(id))
-            throw new InvalidOperationException("此插件在本次启动中曾停用失败，安装文件仍保留，请重启启动器后再删除。");
+        EnsurePackageCanChange(id);
         CheckWritable();
         CheckLink(_dataDirectory);
         CheckLink(RootDirectory);
@@ -37,8 +36,7 @@ public sealed partial class PluginManager
             _consents = consents;
         }
         Stop(id);
-        if (_failures.TryGetValue(id, out var failure))
-            throw new InvalidOperationException(failure + " 安装文件仍保留，请重启启动器后再删除。");
+        EnsurePackageCanChange(id);
 
         // A failed cleanup must not leave a partially deleted package discoverable or enabled.
         CheckLink(RootDirectory);

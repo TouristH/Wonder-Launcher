@@ -14,8 +14,12 @@ public sealed partial class InstanceService
     private readonly IInstanceStore _store;
     private readonly IInstanceDiscovery _discovery;
     private readonly IGameLauncher _launcher;
+    private readonly IGameIntegrityVerifier? _integrityVerifier;
+    private readonly Func<GameInstance, string, CancellationToken, Task<bool>>? _confirmLaunchRepair;
     private readonly string _cacheDirectory;
     private readonly GameFileOperationCoordinator _fileCoordinator;
+    private readonly IInstanceRepair? _repair;
+    private readonly Func<DownloadOptions>? _repairOptions;
     private readonly ILaunchAccountProvider? _accounts;
     private readonly Func<LaunchCrashReport, Task>? _offerCrashReport;
     private InstanceCatalog _catalog = new();
@@ -60,10 +64,16 @@ public sealed partial class InstanceService
 
     public InstanceService(IInstanceStore store, IInstanceDiscovery discovery, IGameLauncher launcher, string cacheDirectory,
         IInstanceFileOperations? fileOperations = null, ILaunchAccountProvider? accounts = null, Func<LaunchCrashReport, Task>? offerCrashReport = null,
-        bool loadImmediately = true, GameFileOperationCoordinator? fileCoordinator = null)
+        bool loadImmediately = true, GameFileOperationCoordinator? fileCoordinator = null,
+        IInstanceRepair? repair = null, Func<DownloadOptions>? repairOptions = null, IGameIntegrityVerifier? integrityVerifier = null,
+        Func<GameInstance, string, CancellationToken, Task<bool>>? confirmLaunchRepair = null)
     {
         _store = store; _discovery = discovery; _launcher = launcher; _cacheDirectory = cacheDirectory;
+        _integrityVerifier = integrityVerifier ?? launcher as IGameIntegrityVerifier;
+        _confirmLaunchRepair = confirmLaunchRepair;
         _fileCoordinator = fileCoordinator ?? new();
+        _repair = repair;
+        _repairOptions = repairOptions;
         _files = fileOperations; _accounts = accounts; _offerCrashReport = offerCrashReport;
         _pendingLoad = true;
         if (loadImmediately) Reload();
@@ -115,7 +125,7 @@ public sealed partial class InstanceService
         finally { _discoveryGate.Release(); }
     }
 
-    public Task ImportAsync(string path) => Discover(path, null);
+    public Task ImportAsync(string path) => DiscoverDirectories([path], null, false, false, explicitImport: true);
     public Task ImportInstalledAsync(string path) => Discover(path, null, allowRunning: true);
     public Task ReadRegisteredDirectoriesAsync() => DiscoverDirectories(Catalog.GameDirectories, null, allowRunning: true, automatic: true);
     public Task ReadGameDirectoryAsync(string path) => DiscoverDirectories([path], null, allowRunning: true, automatic: true);
@@ -128,7 +138,7 @@ public sealed partial class InstanceService
     private Task Discover(string path, string? onlyId, bool allowRunning = false) =>
         DiscoverDirectories([path], onlyId, allowRunning, automatic: false);
 
-    private async Task DiscoverDirectories(IReadOnlyList<string> paths, string? onlyId, bool allowRunning, bool automatic)
+    private async Task DiscoverDirectories(IReadOnlyList<string> paths, string? onlyId, bool allowRunning, bool automatic, bool explicitImport = false)
     {
         if (paths.Count == 0) return;
         await _discoveryGate.WaitAsync().ConfigureAwait(false);
@@ -161,7 +171,7 @@ public sealed partial class InstanceService
             Notify();
             await _catalogWriter.WaitAsync().ConfigureAwait(false);
             writerHeld = true;
-            await Task.Run(() => ReadAndMergeInstancesAsync(paths, onlyId, automatic, showDiscoveryStatus)).ConfigureAwait(false);
+            await Task.Run(() => ReadAndMergeInstancesAsync(paths, onlyId, automatic, showDiscoveryStatus, explicitImport)).ConfigureAwait(false);
         }
         catch (Exception ex) { Error = "实例读取失败：" + ex.Message; }
         finally
@@ -173,12 +183,21 @@ public sealed partial class InstanceService
         }
     }
 
-    private async Task ReadAndMergeInstancesAsync(IReadOnlyList<string> paths, string? onlyId, bool automatic, bool showDiscoveryStatus)
+    private async Task ReadAndMergeInstancesAsync(IReadOnlyList<string> paths, string? onlyId, bool automatic, bool showDiscoveryStatus, bool explicitImport = false)
     {
         var discovered = new List<GameInstance>();
         var diagnostics = new List<string>();
+        var snapshot = Catalog;
+        var readdedRoots = explicitImport ? snapshot.UntrackedDirectories.Where(root => paths.Any(path =>
+            Same(path, root) || Same(Path.Combine(path, ".minecraft"), root))).ToArray() : [];
+        var excludedRoots = snapshot.UntrackedDirectories.Except(readdedRoots, WonderPath.Comparer).ToArray();
         foreach (var path in paths)
         {
+            if (excludedRoots.Any(root => Within(path, root)))
+            {
+                if (explicitImport) throw new InvalidOperationException("请先用「添加游戏目录」重新添加已停止跟踪的上级目录。");
+                continue;
+            }
             if (automatic && !Directory.Exists(path)) continue;
             try
             {
@@ -188,9 +207,11 @@ public sealed partial class InstanceService
             catch (Exception ex) when (automatic && ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
             { diagnostics.Add(ex.Message); }
         }
-        var registered = Catalog.Instances;
+        var registered = snapshot.Instances;
         var original = onlyId is null ? null : registered.FirstOrDefault(x => x.Id == onlyId);
         var candidates = discovered.Where(x => onlyId is null || x.Id == onlyId || original is not null && SameSource(x, original))
+            .Where(item => !excludedRoots.Any(root => InTrackingRoot(item, root))
+                && (explicitImport || !snapshot.UntrackedInstances.Any(entry => MatchesUntracked(entry, item))))
             .Where(candidate =>
             {
                 if (!registered.Any(item => item.Source == InstanceSource.Wonder && Same(item.RootDirectory, candidate.RootDirectory) &&
@@ -206,6 +227,8 @@ public sealed partial class InstanceService
         }
         CommitCatalog(catalog =>
         {
+            catalog.UntrackedDirectories.RemoveAll(root => readdedRoots.Contains(root, WonderPath.Comparer));
+            if (explicitImport) catalog.UntrackedInstances.RemoveAll(entry => candidates.Any(item => MatchesUntracked(entry, item)));
             foreach (var candidate in candidates)
             {
                 if (!catalog.GameDirectories.Any(path => Same(path, candidate.GameDirectoryGroup))) catalog.GameDirectories.Add(Full(candidate.GameDirectoryGroup));
@@ -255,20 +278,33 @@ public sealed partial class InstanceService
     public Task<string?> UpdateSettingsAsync(string id, InstanceSettings overrides) => CommitAsync(c => Replace(c, id, x => x with { Overrides = overrides }));
     public void UpdateInstance(string id, string name, InstanceSettings overrides) => Commit(c => Replace(c, id, x => x with { Name = name.Trim(), Overrides = overrides }));
     public Task<string?> UpdateInstanceAsync(string id, string name, InstanceSettings overrides) => CommitAsync(c => Replace(c, id, x => x with { Name = name.Trim(), Overrides = overrides }));
+
+    /// <summary>Compare editable fields inside the serialized catalog write so a stale editor cannot overwrite another save.</summary>
+    public Task<string?> UpdateInstanceAsync(GameInstance baseline, string name, InstanceSettings overrides) =>
+        CommitAsync(c => Replace(c, baseline.Id, current =>
+        {
+            if (!WonderPath.Comparer.Equals(current.GameDirectoryGroup, baseline.GameDirectoryGroup) ||
+                current.Name != baseline.Name || current.Overrides != baseline.Overrides)
+                throw new InvalidOperationException("其他入口已修改此实例的启动设置，请重新核对草稿。");
+            return current with { Name = name.Trim(), Overrides = overrides };
+        }));
     public void SetOfflineUsername(string username) => Commit(c => c.OfflineUsername = username.Trim());
     public Task<string?> SetOfflineUsernameAsync(string username) => CommitAsync(c => c.OfflineUsername = username.Trim());
     public void UpdateGlobalSettings(InstanceSettings settings) => Commit(c => c.GlobalSettings = settings);
-    public void UpdateGlobalSettings(InstanceSettings settings, bool versionIsolationEnabled) => Commit(c =>
-    { c.GlobalSettings = settings; c.VersionIsolationEnabled = versionIsolationEnabled; });
-    public Task<string?> UpdateGlobalSettingsAsync(InstanceSettings settings, bool versionIsolationEnabled) => CommitAsync(c =>
-    { c.GlobalSettings = settings; c.VersionIsolationEnabled = versionIsolationEnabled; });
-    public void ResetGlobalSettings() => UpdateGlobalSettings(new(), true);
-    public void Remove(string id) => Commit(c =>
+    public void UpdateGlobalSettings(InstanceSettings settings, bool versionIsolationEnabled) =>
+        Commit(c => SetGlobalSettings(c, settings, versionIsolationEnabled, null));
+    public Task<string?> UpdateGlobalSettingsAsync(InstanceSettings settings, bool versionIsolationEnabled) =>
+        UpdateGlobalSettingsAsync(settings, versionIsolationEnabled, null);
+    public Task<string?> UpdateGlobalSettingsAsync(InstanceSettings settings, bool versionIsolationEnabled, bool? verifyGameFilesBeforeLaunch) =>
+        CommitAsync(c => SetGlobalSettings(c, settings, versionIsolationEnabled, verifyGameFilesBeforeLaunch));
+    public void ResetGlobalSettings() => Commit(c => SetGlobalSettings(c, new(), true, true));
+    private static void SetGlobalSettings(InstanceCatalog catalog, InstanceSettings settings, bool versionIsolationEnabled, bool? verifyGameFilesBeforeLaunch)
     {
-        if (id == _launchId) throw new InvalidOperationException("实例正在启动或运行，暂不能移除登记。");
-        Require(c, id); c.Instances.RemoveAll(x => x.Id == id);
-        if (c.SelectedInstanceId == id) c.SelectedInstanceId = c.Instances.FirstOrDefault()?.Id;
-    });
+        catalog.GlobalSettings = settings;
+        catalog.VersionIsolationEnabled = versionIsolationEnabled;
+        if (verifyGameFilesBeforeLaunch.HasValue) catalog.VerifyGameFilesBeforeLaunch = verifyGameFilesBeforeLaunch.Value;
+    }
+    public void Remove(string id) => Commit(c => UntrackInstance(c, id));
 
     private string? Commit(Action<InstanceCatalog> change)
     {
@@ -341,16 +377,22 @@ public sealed partial class InstanceService
     {
         LaunchRequest request;
         CancellationTokenSource preparation;
+        IGameIntegrityVerifier? verifier;
         lock (_gate)
         {
             if (_loadFailed || IsBusy) return;
             var instance = SelectedInstance;
             if (instance is null) { Error = "请先选择一个实例。"; Notify(); return; }
-            if (instance.NativeConfigurationDiagnostic is not null) { Error = "Wonder 实例配置不可用，修复配置并重新读取后才能启动。"; Notify(); return; }
+            verifier = _catalog.VerifyGameFilesBeforeLaunch ? _integrityVerifier : null;
+            if (instance.NativeConfigurationDiagnostic is { } diagnostic && verifier is null)
+            {
+                Error = diagnostic + "\n请在实例详情中运行「检查并修复」，按提示处理后重试。";
+                Notify(); return;
+            }
             request = new(instance, _catalog.OfflineUsername, _cacheDirectory);
             preparation = _preparation = new(); _launchId = instance.Id;
             _logs.Clear(); Error = null; LaunchPhase = LaunchPhase.Preparing;
-            StatusMessage = "正在检查 " + instance.Name + "…";
+            StatusMessage = verifier is null ? "正在准备 " + instance.Name + "…" : "正在校验游戏完整性 · " + instance.Name;
         }
         var startedAt = DateTimeOffset.UtcNow;
         var endedAt = startedAt;
@@ -379,15 +421,33 @@ public sealed partial class InstanceService
         {
             try
             {
+                if (verifier is not null)
+                {
+                    var verified = await VerifyOrRepairForLaunchAsync(request, verifier, preparation.Token, Capture);
+                    if (verified is null)
+                    {
+                        LaunchPhase = LaunchPhase.Idle;
+                        StatusMessage = "已取消启动。";
+                        return;
+                    }
+                    request = verified;
+                    preparation.Token.ThrowIfCancellationRequested();
+                    Capture("游戏完整性校验通过。");
+                }
+                preparation.Token.ThrowIfCancellationRequested();
                 if (_accounts is not null)
                 {
-                    Record("正在准备游戏会话。");
+                    StatusMessage = "正在准备游戏会话…";
+                    Record(StatusMessage);
+                    Notify();
                     var session = await _accounts.GetSelectedSessionAsync(preparation.Token);
                     redactor = new([session.AccessToken]);
                     request = request with { Session = session };
                 }
                 preparation.Token.ThrowIfCancellationRequested();
+                StatusMessage = "正在生成启动计划…";
                 Record("正在检查 Java、版本文件和依赖并生成启动计划。");
+                Notify();
                 plan = await _launcher.BuildPlanAsync(request, preparation.Token);
                 foreach (var notice in plan.Notices)
                 {
@@ -504,8 +564,9 @@ public sealed partial class InstanceService
     private static InstanceCatalog Copy(InstanceCatalog c) => new()
     {
         Version = c.Version, Instances = c.Instances.Select(Copy).ToList(),
+        UntrackedDirectories = [.. c.UntrackedDirectories], UntrackedInstances = [.. c.UntrackedInstances],
         GameDirectories = c.GameDirectories.Concat(c.Instances.Select(x => x.GameDirectoryGroup)).Select(Full).Distinct(WonderPath.Comparer).ToList(),
         SelectedInstanceId = c.SelectedInstanceId, OfflineUsername = c.OfflineUsername, GlobalSettings = c.GlobalSettings,
-        VersionIsolationEnabled = c.VersionIsolationEnabled
+        VersionIsolationEnabled = c.VersionIsolationEnabled, VerifyGameFilesBeforeLaunch = c.VerifyGameFilesBeforeLaunch
     };
 }

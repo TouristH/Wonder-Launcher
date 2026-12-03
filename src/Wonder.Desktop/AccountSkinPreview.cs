@@ -73,7 +73,7 @@ internal sealed class AccountSkinPreview : Control, IDisposable
         await Task.WhenAll(LoadTexture(profile.SkinUrl, cape: false), LoadTexture(selectedCape?.Url, cape: true));
         if (_disposed || revision != _revision) return;
         _loadingAvatar = false;
-        var retryHint = profile.Kind == AccountKind.Yggdrasil ? " · 可刷新账户或检查纹理来源许可" : " · 可刷新账户重试";
+        const string retryHint = " · 可刷新账户重试";
         Description = CapeOnly
             ? selectedCape is null ? "未选择披风" : capeFailed ? "披风暂不可用" + retryHint : selectedCape.Name + " · 已选披风"
             : skinFailed || capeFailed ? (skinFailed ? "皮肤暂不可用" : "已保存的角色外观") + (capeFailed ? " · 披风暂不可用" : _cape is not null ? " · 已选披风" : "") + retryHint
@@ -86,7 +86,7 @@ internal sealed class AccountSkinPreview : Control, IDisposable
             try
             {
                 var bytes = await (_download is not null ? _download(url, _lifetime.Token)
-                    : profile.Kind == AccountKind.Yggdrasil ? _textures.DownloadThirdPartyAsync(url, profile.AllowedPrivateTextureOrigins, _lifetime.Token)
+                    : profile.Kind == AccountKind.Yggdrasil ? _textures.DownloadThirdPartyProfileTextureAsync(url, _lifetime.Token)
                     : _textures.DownloadAsync(url, _lifetime.Token));
                 if (_disposed || (cape ? capeRevision != _capeRevision : revision != _revision)) return;
                 var bitmap = Decode(bytes, cape, allowHighDefinition: profile.Kind == AccountKind.Yggdrasil);

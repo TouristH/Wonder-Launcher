@@ -11,6 +11,7 @@
     <ApplicationIcon>Assets/Brand/wonder.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="Wonder.UI.Avalonia" />
     <InternalsVisibleTo Include="Wonder.Desktop.Tests" />
     <AvaloniaResource Include="Assets/InstanceIcons/*.png" />
     <AvaloniaResource Include="Assets/Brand/*.png" />
@@ -22,6 +23,7 @@
                       ExcludeAssets="compile;build;buildTransitive" GeneratePathProperty="true" />
     <Reference Include="Microsoft.Web.WebView2.Core" HintPath="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
     <EmbeddedResource Include="Plugins/BoardSpace/*" LogicalName="Wonder.BoardSpace.%(Filename)%(Extension)" />
+    <ProjectReference Include="../Wonder.UI.Avalonia/Wonder.UI.Avalonia.csproj" />
     <ProjectReference Include="../Wonder.Workspace/Wonder.Workspace.csproj" />
     <ProjectReference Include="../Wonder.Extensibility.Contracts/Wonder.Extensibility.Contracts.csproj" />
     <ProjectReference Include="../Wonder.Extensibility/Wonder.Extensibility.csproj" />

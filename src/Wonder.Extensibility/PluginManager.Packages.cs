@@ -110,12 +110,14 @@ public sealed partial class PluginManager
         CheckLink(RootDirectory);
         Directory.CreateDirectory(RootDirectory);
         var id = manifest.Id;
+        EnsurePackageCanChange(id);
         var old = _installed.GetValueOrDefault(id);
         var target = old?.Directory ?? Path.Combine(RootDirectory, id);
         CheckLink(target);
         var wasEnabled = _enabled.Contains(id);
         StoreEnabled(id, false);
         Stop(id);
+        EnsurePackageCanChange(id);
         try
         {
             if (Directory.Exists(target)) Directory.Move(target, backup);

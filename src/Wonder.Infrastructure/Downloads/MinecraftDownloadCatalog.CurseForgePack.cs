@@ -10,26 +10,26 @@ namespace Wonder.Infrastructure;
 
 public sealed partial class MinecraftDownloadCatalog
 {
-    private async Task<string> InstallCurseForgeModpack(ResourceInstallRequest request, DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    private async Task<string> InstallCurseForgeModpack(ResourceInstallRequest request, DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct,
+        GameInstance? updating = null, bool contentOnly = false)
     {
-        var file = request.Version.Files.FirstOrDefault(x => x.Destination.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidDataException(request.Version.DownloadUnavailableReason ?? "所选 CurseForge 版本没有可下载的 ZIP 整合包。");
         ValidateInstallCollection(request.TargetDirectory, request.InstallInCollection);
         var transaction = PrepareInstall(request.TargetDirectory, request);
         if (transaction.Completed is { } completed) return completed;
         var steps = new InstallSteps(progress, 10);
         var archivePath = SafePath(transaction.Stage, "pack.zip");
-        await engine.DownloadAsync(file with { Destination = archivePath }, options, steps.Begin("下载并读取 CurseForge 整合包"), ct);
+        var archiveFingerprints = await PreparePackArchive(request, archivePath, ".zip", options, steps.Begin("读取 CurseForge 整合包文件"), ct);
 
         var root = SafePath(transaction.Stage, ".minecraft");
         string installedVersion;
+        bool installRuntime;
         using (var archive = ZipFile.OpenRead(archivePath))
         {
             var manifest = await ReadCurseForgeManifest(archive, ct);
             var minecraft = manifest.Get("minecraft");
             var gameVersion = StrictSegment(minecraft.Get("version").Text() ?? throw new InvalidDataException("整合包缺少 Minecraft 版本。"));
             var (loader, loaderVersion) = CurseForgePackLoader(minecraft.Get("modLoaders"));
-            var references = ReadCurseForgeReferences(manifest.Get("files"));
+            var references = ReadCurseForgeReferences(manifest.Get("files"), request.LocalOptionalFiles?.ToHashSet(StringComparer.Ordinal));
             var overrideDirectory = StrictSegment(manifest.Get("overrides").Text() ?? "overrides");
             var overrides = PlanCurseForgeOverrides(archive, root, overrideDirectory, ct);
             var downloads = await ResolveCurseForgePackFiles(references, root, steps.Begin("读取并校验整合包文件清单"), ct);
@@ -39,12 +39,15 @@ public sealed partial class MinecraftDownloadCatalog
 
             Directory.CreateDirectory(root);
             var game = new GameInstallRequest(gameVersion, request.InstanceName ?? request.Project.Title, request.TargetDirectory, loader, loaderVersion, request.JavaPath);
-            installedVersion = await InstallGameContent(game, root, options, steps, ct);
+            installRuntime = !contentOnly && (updating is null || !MatchesPackRuntime(updating, gameVersion, loader, loaderVersion));
+            installedVersion = installRuntime ? await InstallGameContent(game, root, options, steps, ct) : updating!.VersionId;
             await engine.DownloadManyAsync(downloads, options, steps.Begin("下载并校验整合包内容"), ct);
             steps.Begin("解压客户端配置");
             await ExtractCurseForgeOverrides(overrides, ct);
+            await RecordInstalledPackAsync(root, request, downloadedPaths.Concat(overrides.Select(item => item.Destination)), gameVersion, loader, loaderVersion, ct, archiveFingerprints);
         }
         File.Delete(archivePath);
+        if (updating is not null) return FinishStagedPack(root, updating, installedVersion, installRuntime);
         steps.Begin("保存并登记实例");
         return CompleteInstall(transaction.Stage, request.TargetDirectory, installedVersion, ct, request.InstallInCollection);
     }
@@ -75,14 +78,16 @@ public sealed partial class MinecraftDownloadCatalog
         return (loader, StrictSegment(id[(separator + 1)..]));
     }
 
-    private static IReadOnlyList<(int ProjectId, int FileId)> ReadCurseForgeReferences(JsonElement files)
+    private static string CurseForgeReferenceId(JsonElement item) => FormattableString.Invariant($"{item.Get("projectID").Number()}:{item.Get("fileID").Number()}");
+
+    private static IReadOnlyList<(int ProjectId, int FileId)> ReadCurseForgeReferences(JsonElement files, IReadOnlySet<string>? optional = null)
     {
         if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() > 50_000)
             throw new InvalidDataException("CurseForge 整合包文件清单无效或过大。");
         var references = new Dictionary<int, int>();
         foreach (var item in files.Items())
         {
-            if (item.Get("required").Boolean() == false) continue;
+            if (item.Get("required").Boolean() == false && optional?.Contains(CurseForgeReferenceId(item)) != true) continue;
             var projectId = item.Get("projectID").Number().GetValueOrDefault();
             var fileId = item.Get("fileID").Number().GetValueOrDefault();
             if (projectId <= 0 || fileId <= 0)

@@ -6,10 +6,14 @@ namespace Wonder.Desktop;
 internal static class LauncherDataPaths
 {
     // A portable macOS bundle must not write into its own application/signature contents.
-    internal static string RootDirectory => ResolveRoot(AppContext.BaseDirectory, OperatingSystem.IsMacOS());
+    internal static string RootDirectory { get; } = ResolveRoot(AppContext.BaseDirectory, OperatingSystem.IsMacOS(),
+        Environment.GetEnvironmentVariable("WONDER_PORTABLE_ROOT"));
 
-    internal static string ResolveRoot(string baseDirectory, bool macOS)
+    internal static string ResolveRoot(string baseDirectory, bool macOS, string? portableRoot = null)
     {
+        // The lightweight entry runs a cached payload but owns the data alongside the original executable.
+        if (!string.IsNullOrEmpty(portableRoot) && Path.IsPathFullyQualified(portableRoot))
+            return Path.Combine(Path.GetFullPath(portableRoot), "WonderData");
         var directory = new DirectoryInfo(baseDirectory);
         if (macOS && directory.Name == "MacOS" && directory.Parent?.Name == "Contents" &&
             directory.Parent.Parent is { } bundle && bundle.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase) &&

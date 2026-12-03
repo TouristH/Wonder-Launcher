@@ -8,6 +8,8 @@ namespace Wonder.Application;
 public interface IInstanceContentFiles
 {
     IReadOnlyList<InstanceContent> ReadContent(string gameDirectory, InstanceContentKind kind, CancellationToken ct);
+    IReadOnlyList<InstanceContent> ReadDataPackWorlds(string gameDirectory, CancellationToken ct) =>
+        ReadContent(gameDirectory, InstanceContentKind.World, ct).Where(world => world.Enabled && world.IsDirectory).ToArray();
     byte[]? ReadContentIcon(string gameDirectory, InstanceContent item, CancellationToken ct);
     void SetContentEnabled(string gameDirectory, InstanceContent item, bool enabled);
     Task RecycleContentAsync(string gameDirectory, InstanceContent item);
@@ -15,6 +17,13 @@ public interface IInstanceContentFiles
 
 public sealed partial class InstanceService
 {
+    public Task<IReadOnlyList<InstanceContent>> ReadDataPackWorldsAsync(string id, CancellationToken ct = default)
+    {
+        var directory = ContentDirectory(id);
+        var files = ContentFiles();
+        return Task.Run(() => files.ReadDataPackWorlds(directory, ct), ct);
+    }
+
     public Task<IReadOnlyList<InstanceContent>> ReadContentAsync(string id, InstanceContentKind kind, CancellationToken ct = default)
     {
         var directory = ContentDirectory(id);

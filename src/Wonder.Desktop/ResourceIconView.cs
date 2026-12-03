@@ -43,7 +43,7 @@ internal sealed class ResourceIconView : Border
 
     public void SetProject(ResourceProject? project)
     {
-        _fallback.Text = project?.Kind switch { DownloadResourceKind.Modpack => "包", DownloadResourceKind.ResourcePack => "纹", DownloadResourceKind.Shader => "光", _ => "模" };
+        _fallback.Text = project?.Kind switch { DownloadResourceKind.Modpack => "包", DownloadResourceKind.ResourcePack => "纹", DownloadResourceKind.Shader => "光", DownloadResourceKind.DataPack => "数", _ => "模" };
         var provider = project?.Provider ?? ResourceProvider.Modrinth;
         if (_url == project?.IconUrl && _provider == provider) return;
         _url = project?.IconUrl;

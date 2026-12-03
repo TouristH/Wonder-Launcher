@@ -3,6 +3,8 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Wonder.Core;
@@ -17,6 +19,7 @@ internal sealed partial class AccountManagerWindow
     private StackPanel? _devicePanel, _profiles;
     private TextBlock? _deviceExpiry, _serverAddress;
     private ComboBox? _serverChoices;
+    private TextBox? _serverDiscoveryAddress;
     private AuthenticationServer[] _loginServers = [];
     private string? _openedCode;
     private StackPanel? _serverList, _serverPending;
@@ -47,7 +50,7 @@ internal sealed partial class AccountManagerWindow
         body.Children.Add(PageStyles.SectionTitle("连接 Microsoft 账户"));
         body.Children.Add(PageStyles.Hint("使用拥有 Minecraft Java Edition 的微软账户。点击后会打开官方登录网页，Wonder 不接触你的微软密码。"));
         var steps = new StackPanel { Spacing = 12 };
-        var firstStep = PageStyles.SectionTitle("01   获取设备码并打开微软官网"); firstStep.Foreground = Palette.Accent; steps.Children.Add(firstStep);
+        steps.Children.Add(PageStyles.SectionTitle("01   获取设备码并打开微软官网", TextTone.Accent));
         steps.Children.Add(PageStyles.Hint("02   输入设备码，核对应用名称并授权"));
         steps.Children.Add(PageStyles.Hint("03   自动验证游戏所有权并读取角色"));
         body.Children.Add(PageStyles.Card(steps));
@@ -94,6 +97,8 @@ internal sealed partial class AccountManagerWindow
         if (target is null) _idle.Add(_serverChoices); else _serverChoices.IsEnabled = false;
         body.Children.Add(_serverAddress); UpdateServerAddress();
         body.Children.Add(PageStyles.Button("添加或管理服务器", "添加认证服务器", () => Navigate("servers")));
+        if (target is null)
+            body.Children.Add(PageStyles.Hint("也可以把登录网站上的导入按钮拖到 Wonder 窗口，再核对并保存服务器。"));
         var username = Field(body, "服务器账号 / 邮箱", "第三方账号", "", 256);
         body.Children.Add(PageStyles.Label("该服务器的密码"));
         _password = new TextBox { PasswordChar = '●', MaxLength = 1024 };
@@ -165,13 +170,52 @@ internal sealed partial class AccountManagerWindow
     {
         var body = Page(); body.Children.Add(PageStyles.PageTitle("认证服务器"));
         body.Children.Add(PageStyles.Hint("先读取公开服务信息，再核对实际认证地址并保存。服务器发现过程不会发送账号或密码。"));
+        var dropContent = new StackPanel { Spacing = 5 };
+        dropContent.Children.Add(PageStyles.SectionTitle("拖入登录网站的导入按钮"));
+        dropContent.Children.Add(PageStyles.Hint("也可以拖入 HTTPS 认证地址。"));
+        var dropZone = PageStyles.Card(dropContent);
+        AutomationProperties.SetName(dropZone, "拖入认证服务器");
+        EnableServerAddressDrop(dropZone, allowPlainAddress: true);
+        body.Children.Add(dropZone);
         var address = Field(body, "服务器地址或 authlib-injector 链接", "发现认证服务器地址", "", 2048);
-        address.PlaceholderText = "https://skin.example.com/";
+        address.PlaceholderText = "https://skin.example.com/"; _serverDiscoveryAddress = address;
         body.Children.Add(IdleButton("读取服务器信息", "发现认证服务器", async () => await Run(() => _service.DiscoverServerAsync(address.Text ?? ""))));
         _serverPending = new StackPanel { Spacing = 10 }; body.Children.Add(_serverPending);
         body.Children.Add(PageStyles.SectionTitle("已保存的服务器")); _serverList = new StackPanel { Spacing = 12 }; body.Children.Add(_serverList);
         body.Children.Add(PageStyles.Button("返回添加账户", "返回添加账户", () => Navigate("add"))); return Scroll(body);
     }
+    private void EnableServerAddressDrop(Interactive surface, bool allowPlainAddress)
+    {
+        void Receive(object? sender, DragEventArgs args)
+        {
+            if (_service.IsBusy || _service.IsReadBlocked || (args.DragEffects & DragDropEffects.Copy) == 0 ||
+                YggdrasilServerDrop.GetAddress(args.DataTransfer, allowPlainAddress) is not { } address)
+            {
+                args.DragEffects = DragDropEffects.None;
+                return;
+            }
+
+            args.DragEffects = DragDropEffects.Copy;
+            args.Handled = true;
+            if (args.RoutedEvent == DragDrop.DropEvent) ImportYggdrasilAddress(address);
+        }
+
+        DragDrop.SetAllowDrop(surface, true);
+        DragDrop.AddDragEnterHandler(surface, Receive);
+        DragDrop.AddDragOverHandler(surface, Receive);
+        DragDrop.AddDropHandler(surface, Receive);
+    }
+
+    internal void ImportYggdrasilAddress(string address)
+    {
+        if (_closed || _service.IsBusy || _service.IsReadBlocked) return;
+
+        _reauthenticateId = null;
+        if (_mode != "servers") Navigate("servers");
+        if (_serverDiscoveryAddress is not null) _serverDiscoveryAddress.Text = address;
+        UiOperation.Start(() => Run(() => _service.DiscoverServerAsync(address)), () => _closed);
+    }
+
     private void RefreshServers()
     {
         if (_serverList is null || _serverPending is null) return;

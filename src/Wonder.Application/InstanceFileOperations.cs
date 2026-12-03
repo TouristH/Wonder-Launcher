@@ -123,6 +123,8 @@ public sealed partial class InstanceService
         var identity = _files.InspectDirectory(source);
         var next = Copy(catalog);
         next.GameDirectories = next.GameDirectories.Select(root => MapPath(root, source, target)).ToList();
+        next.UntrackedDirectories = next.UntrackedDirectories.Select(root => MapPath(root, source, target)).ToList();
+        next.UntrackedInstances = next.UntrackedInstances.Select(entry => entry with { SourcePath = MapPath(entry.SourcePath, source, target) }).ToList();
         next.Instances = next.Instances.Select(x => RebaseInstance(x, source, target)).ToList();
         next.GlobalSettings = RebaseSettings(next.GlobalSettings, source, target);
         next.Validate();
@@ -153,22 +155,32 @@ public sealed partial class InstanceService
 
     private async Task<bool> RunFileOperationAsync(Func<InstanceCatalog, Task<bool>> operation)
     {
-        await _catalogWriter.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_files is null) throw new InvalidOperationException("当前环境未提供游戏文件操作服务。");
+            return await RunExclusiveFileOperationAsync(operation, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) { lock (_gate) Error = ex.Message; Notify(); return false; }
+    }
+
+    private async Task<T> RunExclusiveFileOperationAsync<T>(Func<InstanceCatalog, Task<T>> operation, CancellationToken ct,
+        string? preparingInstanceId = null)
+    {
+        await _catalogWriter.WaitAsync(ct).ConfigureAwait(false);
         var started = false;
         try
         {
             InstanceCatalog catalog;
             lock (_gate)
             {
-                RequireFileOperationAvailable(writerHeld: true);
+                RequireIdleForFileOperation(writerHeld: true, preparingInstanceId);
                 catalog = _catalog;
                 _fileOperation = _operation = started = true;
                 Error = null;
             }
             Notify();
-            return await Task.Run(() => operation(catalog)).ConfigureAwait(false);
+            return await Task.Run(() => operation(catalog), ct).ConfigureAwait(false);
         }
-        catch (Exception ex) { lock (_gate) Error = ex.Message; return false; }
         finally
         {
             if (started) lock (_gate) _fileOperation = _operation = false;
@@ -177,12 +189,17 @@ public sealed partial class InstanceService
         }
     }
 
-    private void RequireFileOperationAvailable(bool writerHeld = false)
+    private void RequireFileOperationAvailable()
+    {
+        RequireIdleForFileOperation(writerHeld: false);
+        if (_files is null) throw new InvalidOperationException("当前环境未提供游戏文件操作服务。");
+    }
+
+    private void RequireIdleForFileOperation(bool writerHeld, string? preparingInstanceId = null)
     {
         if (_loadFailed) throw new InvalidOperationException("实例索引读取失败，请先修复再进行文件操作。");
-        if (_operation || _pendingLoad || _launchId is not null || !writerHeld && _pendingSaves != 0)
+        if (_operation || _pendingLoad || _launchId != preparingInstanceId || !writerHeld && _pendingSaves != 0)
             throw new InvalidOperationException("实例正在启动、运行或读取，暂不能修改游戏文件。");
-        if (_files is null) throw new InvalidOperationException("当前环境未提供游戏文件操作服务。");
     }
     private void ValidateOwnedPath(string path)
     {
@@ -227,7 +244,7 @@ public sealed partial class InstanceService
         }
         return text;
     }
-    private static InstanceSettings RebaseSettings(InstanceSettings settings, string from, string to) => settings with
+    public static InstanceSettings RebaseSettings(InstanceSettings settings, string from, string to) => settings with
     {
         JavaPath = settings.JavaPath is { } java ? MapPath(java, from, to) : null,
         GameDirectory = settings.GameDirectory is { } game ? MapPath(game, from, to) : null,

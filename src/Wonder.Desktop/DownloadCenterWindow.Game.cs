@@ -38,9 +38,11 @@ internal sealed partial class DownloadCenterWindow
         {
             if (option is null) return null;
             var icon = new InstanceIconView(23); icon.SetIcon(null, option.Key);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("23,9,*") };
             row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = option.Name, VerticalAlignment = VerticalAlignment.Center });
+            var name = new HoverScrollTextBlock { Text = option.Name, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(name, 2);
+            row.Children.Add(name);
             return row;
         });
         _loader.SelectedIndex = 0;

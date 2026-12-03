@@ -3,7 +3,7 @@
 namespace Wonder.Core;
 
 public enum DownloadSource { Automatic, Official, BmclApi }
-public enum DownloadResourceKind { Mod, Modpack, ResourcePack, Shader }
+public enum DownloadResourceKind { Mod, Modpack, ResourcePack, Shader, DataPack }
 public enum ResourceProvider { Modrinth, CurseForge }
 public enum GameAddonKind { OptiFine, FabricApi, QuiltApi }
 public enum DownloadTaskState { Queued, Running, Paused, Completed, Failed, Cancelled }
@@ -38,6 +38,13 @@ public sealed record ResourceProject(string Id, string Title, string Description
     public string? Author { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PageUrl { get; init; }
+
+    public string? VersionLoader(string? selectedLoader) => Kind switch
+    {
+        DownloadResourceKind.DataPack => Provider == ResourceProvider.Modrinth ? "datapack" : null,
+        DownloadResourceKind.ResourcePack => null,
+        _ => selectedLoader
+    };
 }
 public sealed record ResourceDependency(string? ProjectId, string? VersionId, string Type);
 public sealed record ResourceVersion(string Id, string ProjectId, string Name, string VersionNumber, IReadOnlyList<string> GameVersions, IReadOnlyList<string> Loaders, IReadOnlyList<DownloadFile> Files, IReadOnlyList<ResourceDependency> Dependencies)
@@ -50,6 +57,7 @@ public sealed record ResourceVersion(string Id, string ProjectId, string Name, s
     public DateTimeOffset? PublishedAt { get; init; }
 }
 public sealed record ResourceSearchResult(IReadOnlyList<ResourceProject> Projects, int Total, int Offset);
+public sealed record ResourceCategory(string Id, string Name);
 public sealed record GameInstallRequest(string MinecraftVersion, string InstanceName, string TargetDirectory, string Loader = "vanilla", string? LoaderVersion = null, string? JavaPath = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? OptiFineVersion = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FabricApiVersion = null,
@@ -60,8 +68,30 @@ public sealed record GameInstallRequest(string MinecraftVersion, string Instance
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShareGameDirectory { get; init; }
 }
+public sealed record DataPackWorldTarget(string DirectoryName, DateTimeOffset CreatedAt)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileSystemIdentity { get; init; }
+
+    public static DataPackWorldTarget From(InstanceContent world) => new(world.FileName, world.CreatedAt) { FileSystemIdentity = world.FileSystemIdentity };
+
+    public bool Matches(string? identity, DateTimeOffset createdAt) => FileSystemIdentity is null ? CreatedAt == createdAt : FileSystemIdentity == identity;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsValid => CreatedAt != default && !string.IsNullOrWhiteSpace(DirectoryName) && DirectoryName is not ("." or "..") &&
+        DirectoryName.IndexOfAny(['/', '\\', ':']) < 0 && DirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+}
+
 public sealed record ResourceInstallRequest(ResourceProject Project, ResourceVersion Version, string TargetDirectory, string MinecraftVersion = "", string Loader = "", string? InstanceName = null, string? JavaPath = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DataPackWorldTarget? DataPackWorld { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalArchivePath { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalArchiveSha512 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? LocalOptionalFiles { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool InstallInCollection { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

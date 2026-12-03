@@ -101,7 +101,9 @@ internal static class LaunchArguments
     public static string LibraryKey(JsonElement lib)
     {
         var name = lib.Get("name").Text() ?? throw new InvalidDataException("依赖库缺少坐标。");
-        var parts = name.Split(':');
-        return parts.Length < 3 ? name : parts[0] + ":" + parts[1] + ":" + (parts.Length > 3 ? parts[3] : "");
+        var extension = name.IndexOf('@');
+        var parts = (extension < 0 ? name : name[..extension]).Split(':');
+        if (parts.Length is < 3 or > 4) throw new InvalidDataException("无效的依赖库坐标：" + name);
+        return parts[0] + ":" + parts[1] + ":" + (parts.Length == 4 ? parts[3] : "") + "@" + (extension < 0 ? "jar" : name[(extension + 1)..]);
     }
 }

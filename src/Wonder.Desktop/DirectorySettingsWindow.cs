@@ -5,7 +5,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 
 namespace Wonder.Desktop;
@@ -17,7 +16,7 @@ internal sealed class DirectorySettingsWindow : Window
     public DirectorySettingsWindow(string path, Func<string, Task<string?>> move)
     {
         Title = "游戏目录设置 · Wonder Launcher"; Width = 610; Height = 480; MinWidth = 480; MinHeight = 400;
-        Background = Palette.Background; Foreground = Palette.Text; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        PageStyles.ApplyWindowTheme(this); WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(24) };
         var content = new StackPanel { Spacing = 12 };
@@ -31,8 +30,8 @@ internal sealed class DirectorySettingsWindow : Window
 
         var parent = new TextBox { Text = Path.GetDirectoryName(path), MaxLength = 32767 }; AutomationProperties.SetName(parent, "目录父路径");
         var name = new TextBox { Text = Path.GetFileName(path), MaxLength = 120 }; AutomationProperties.SetName(name, "目录昵称");
-        var preview = PageStyles.Hint(""); preview.Foreground = Palette.Accent;
-        var error = PageStyles.Hint(""); error.Foreground = Palette.Error;
+        var preview = PageStyles.Body("", TextTone.Accent);
+        var error = PageStyles.Error();
         // Moving a directory is not the place to make people type an absolute path from memory.
         var browse = PageStyles.Button("浏览…", "选择父目录", () => { });
         browse.Margin = new Thickness(0);

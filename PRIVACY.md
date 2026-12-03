@@ -1,6 +1,6 @@
 # 隐私说明 / Privacy statement
 
-适用于 Wonder Launcher 0.8.0，更新于 2026-11-30。维护者为 TouristH。关于个人数据或凭据的问题，请通过邮件联系。[维护者](https://github.com/TouristH) · [radiafidw@gmail.com](mailto:radiafidw@gmail.com)
+适用于 Wonder Launcher 0.9.0，更新于 2026-12-03。维护者为 TouristH。关于个人数据或凭据的问题，请通过邮件联系。[维护者](https://github.com/TouristH) · [radiafidw@gmail.com](mailto:radiafidw@gmail.com)
 
 Wonder 将设置、工作区与账户库保存在本机。项目没有自建云账户、同步服务或遥测上传。登录、下载、查看外观及使用在线插件仓库会访问相应服务，接收方和发送内容见下文。
 
@@ -31,7 +31,7 @@ Wonder 向 Microsoft、Xbox 和 Minecraft Services 交换当前用户的会话�
 
 ### 第三方 Yggdrasil 账户
 
-1. **发现服务器**。Wonder 向你填写的 HTTPS 地址发送公开元数据请求，按 HTTPS 重定向或服务器声明找到实际 API 地址。界面显示最终地址，供你确认和保存。这一步没有密码或令牌。
+1. **发现服务器**。Wonder 向你输入或拖入的 HTTPS 地址发送公开元数据请求，按 HTTPS 重定向或服务器声明找到实际 API 地址。界面显示最终地址，供你确认和保存。这一步没有密码或令牌。
 2. **登录**。请使用该第三方服务自己的账号与密码。Wonder 在发送请求前清空密码框，凭据只发送至选定服务的实际 HTTPS API 根地址，带凭据的请求禁止自动跟随 HTTP 重定向。账户库加密保存第三方令牌，不保存密码。
 3. **刷新资料**。手动刷新时，该服务的 `validate` 接口接收自己的 access token 和 client token。仍有效时继续使用原令牌，只有服务器明确判定令牌无效才请求刷新。网络或服务错误不会触发令牌轮换。启动前仍会刷新所选会话。
 
@@ -53,8 +53,8 @@ AES-GCM 账户文件保存密文、非秘密标识、随机数和验证标签。
 
 - **正版外观预览**。查看角色外观时，Wonder 从 `textures.minecraft.net` 读取官方皮肤或披风。请求没有账户令牌，服务仍能看到来源 IP 等信息。
 - **修改正版外观**。选择本地 PNG 只会打开预览。点击上传后，应用才把图片与皮肤模型发往固定的 Minecraft Services 外观接口。恢复默认皮肤、应用或隐藏自有披风也由相应按钮触发。修改使用经刷新验证的本人游戏会话。如果请求超时，请刷新资料核对，服务器可能已接受修改。
-- **第三方外观**。登录或刷新后，Wonder 使用所选 UUID 向认证服务器的公开 session profile 接口查询皮肤和披风属性。纹理从该服务声明的 HTTPS 域名获取。查询和纹理请求均不附账号密码或令牌，相关服务可见来源 IP。纹理请求直接连接，禁用重定向、系统 HTTP 代理、Cookie 和自动凭据，并执行系统 TLS 证书校验。
-- **局域网纹理来源**。默认阻止私网、回环及其他受限网络目标。如信任某个 HTTPS 来源，可在单个账户中明确允许，之后也能逐项移除。服务器及外观资料无法自行授予许可。许可、纹理 URL、模型和当前披风资料保存在加密账户库。解码图像只在账户详情和账户组件头像的内存中显示，控件关闭时释放。工作区布局不保存这些资料。预览不会上传图片或向游戏注入皮肤。
+- **第三方外观**。登录或刷新后，Wonder 使用所选 UUID 向认证服务器的公开 session profile 接口查询皮肤和披风属性。启动器自动请求该服务为当前角色返回的 HTTPS 图片地址，地址可以指向局域网或本机。资料查询和图片请求均不附账号密码或令牌，相关服务可见来源 IP。图片请求直接连接，禁用重定向、系统 HTTP 代理、Cookie 和自动凭据，并执行系统 TLS 证书校验。
+- **外观资料存储**。纹理 URL、模型和当前披风资料保存在加密账户库。解码图像只在账户详情和账户组件头像的内存中显示，控件关闭时释放。工作区布局不保存这些资料。预览不会上传图片或向游戏注入皮肤。
 - **离线皮肤**。默认皮肤选项及对应 UUID 保存在加密账户库。应用前会提示更换 UUID 的影响。预览优先读取已登记实例的客户端 JAR，若缺少纹理，则从 Mojang 固定的 Java 客户端地址请求所需文件片段。请求仅包含公开文件地址与字节范围，通过校验后在内存缓存。
 - **打开第三方选肤网站**。按钮把保存的 HTTPS 网站地址交给默认浏览器，登录与上传由该网站处理。
 
@@ -62,9 +62,11 @@ AES-GCM 账户文件保存密文、非秘密标识、随机数和验证标签。
 
 **游戏和资源**。打开下载列表、搜索或创建安装任务时，Wonder 访问 Mojang/Microsoft、BMCLAPI、Fabric、Quilt、Forge、NeoForge、OptiFine、Modrinth、CurseForge 及元数据指定的 HTTPS 文件地址。项目图标来自相应平台 CDN，缓存在内存。服务可收到来源 IP、搜索词与请求的版本。下载请求不附 Wonder 账户令牌。镜像、默认平台和并发设置保存在本机。
 
+**分享整合包**。导出 `.mrpack` 时，默认通过所选模组和资源包文件的 SHA-512 摘要向 Modrinth 查询公开下载引用。确认有权分发后，可选择直接打包资源文件。勾选存档、截图、服务器列表、游戏内命令历史或地图路标，会将对应内容写入你保存的整合包，收到该文件的人可以读取。
+
 CurseForge 入口暂时隐藏。继续旧任务时，API 密钥只随 API 请求发送至 `api.curseforge.com`。通过环境变量提供的密钥由用户管理，下载、图标请求与任务记录中均不包含它。
 
-**轻量版运行库**。缺少 .NET 10 x64 且你同意安装时，引导访问 `builds.dotnet.microsoft.com` 下载固定的微软 .NET Runtime 10.0.15，核对官方 SHA-512 后安装到用户目录。请求中没有 Minecraft 账户令牌或 WonderData 内容，微软或 CDN 可收到来源 IP 与文件请求。已有兼容运行库时直接复用。安装使用普通用户权限，保留永久 PATH。[安装、重试及移除](Guides/37-lightweight-distribution.md)
+**轻量版运行库**。打开轻量版时，若当前用户和系统中都找不到兼容的 .NET 10 x64，入口会自动连接 `builds.dotnet.microsoft.com` 下载微软 .NET Runtime 10.0.15，核对官方 SHA-512 后安装到当前用户目录。微软或 CDN 可以收到来源 IP 与文件请求。下载请求不携带 Minecraft 账户令牌或 `WonderData/` 内容。已有兼容运行库时直接复用。[安装、重试及移除](Guides/37-lightweight-distribution.md)
 
 **插件仓库**。刷新时，Wonder 请求所选 HTTPS 索引，默认索引托管于 GitHub。安装时连接索引指定的 HTTPS 文件地址。这些服务可见来源 IP 与文件路径，请求不携带 Wonder 账户凭据。
 
@@ -92,7 +94,7 @@ CurseForge 入口暂时隐藏。继续旧任务时，API 密钥只随 API 请求
 
 ## English summary
 
-Wonder 0.8.0 stores settings, workspace data and encrypted accounts in `WonderData/` beside the executable or the macOS app bundle. There is no project telemetry, cloud account service or automatic log upload. Windows uses CurrentUser DPAPI. Linux and macOS use AES-GCM with keys held by Secret Service and Keychain, respectively. An unavailable key store blocks account access. Copying the directory leaves system keys behind. Removing it also leaves the system key entry in place.
+Wonder 0.9.0 stores settings, workspace data and encrypted accounts in `WonderData/` beside the executable or the macOS app bundle. There is no project telemetry, cloud account service or automatic log upload. Windows uses CurrentUser DPAPI. Linux and macOS use AES-GCM with keys held by Secret Service and Keychain, respectively. An unavailable key store blocks account access. Copying the directory leaves system keys behind. Removing it also leaves the system key entry in place.
 
 Microsoft device-code login uses the built-in public client ID. Enter your password and multifactor credentials on Microsoft's website. Yggdrasil discovery sends no credentials and asks you to confirm the HTTPS endpoint. Only that service receives its password, which Wonder does not store. Manual profile refresh validates the service's access token and client token, rotating only after an explicit invalid-token response. Online launch refreshes the selected session and stops on failure. Offline accounts do not verify game ownership. Wonder does not import other launchers' tokens.
 

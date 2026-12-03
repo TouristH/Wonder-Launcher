@@ -30,7 +30,7 @@ public sealed partial class WorkspaceView
             if (!known.Contains(definition.Id) && definition.Desktop.PlaceOnFirstActivation)
                 _pendingPluginPlacement.Add(definition.Id);
         Components.RefreshDefinitions(changed);
-        Rebuild();
+        Rebuild(changed);
         ComponentLibraryDropTarget?.RefreshItems(Document.Library.ToArray());
         PlaceNewPluginComponents(this, EventArgs.Empty);
         if (_pendingPluginPlacement.Count > 0)

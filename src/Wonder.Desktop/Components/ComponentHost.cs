@@ -30,6 +30,13 @@ internal sealed class ComponentHost : IDisposable
         Registry.Find(item.Application.DefinitionId)?.Definition ??
         new(item.Application.DefinitionId, "组件不可用", "组件定义未注册；原有内容与位置已保留。", 280, 190);
 
+    internal ComponentOutline? GetOutline(ComponentItem item, ComponentVariant variant)
+    {
+        if (_applications.TryGetValue(item.Application.Id, out var entry) &&
+            entry.Status is ComponentRunStatus.Faulted or ComponentRunStatus.Unavailable) return null;
+        return Registry.Find(item.DefinitionId)?.GetOutline(variant);
+    }
+
     public ComponentSession Attach(ComponentItem item, bool visible = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -182,7 +189,7 @@ internal sealed class ComponentHost : IDisposable
             else Publish();
         }
 
-        public void Fail(Exception exception)
+        private void Fail(Exception exception)
         {
             if (_disposed) return;
             Wonder.Core.LauncherDiagnostics.Warn("ComponentFailed", exception);
@@ -294,7 +301,6 @@ internal sealed class ComponentSession : IDisposable
         if (!_disposed) _entry.Invoke(actionId, value);
     }
     public void Retry() { if (!_disposed) _entry.Retry(); }
-    internal void Fail(Exception exception) { if (!_disposed) _entry.Fail(exception); }
     public void Dispose()
     {
         if (_disposed) return;

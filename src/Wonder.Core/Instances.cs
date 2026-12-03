@@ -140,20 +140,35 @@ public sealed record GameInstance
     }
 }
 
+public sealed record UntrackedInstance(string SourcePath, string SourceKey);
+
 public sealed class InstanceCatalog
 {
     public int Version { get; set; } = 1;
     public List<GameInstance> Instances { get; set; } = [];
     public List<string> GameDirectories { get; set; } = [];
+    public List<string> UntrackedDirectories { get; set; } = [];
+    public List<UntrackedInstance> UntrackedInstances { get; set; } = [];
     public string? SelectedInstanceId { get; set; }
     public string OfflineUsername { get; set; } = "Player";
     public InstanceSettings GlobalSettings { get; set; } = new();
     public bool VersionIsolationEnabled { get; set; } = true;
+    public bool VerifyGameFilesBeforeLaunch { get; set; } = true;
 
     public void Validate()
     {
         if (Version != 1 || Instances is null || Instances.Count > 1024) throw new ArgumentException("实例索引版本或内容无效。");
         if (GameDirectories is null || GameDirectories.Count > 1024) throw new ArgumentException("游戏目录列表无效。");
+        ArgumentNullException.ThrowIfNull(UntrackedDirectories);
+        ArgumentNullException.ThrowIfNull(UntrackedInstances);
+        foreach (var path in UntrackedDirectories) InstanceSettings.ValidatePath(path, "停止跟踪的目录");
+        foreach (var entry in UntrackedInstances)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            InstanceSettings.ValidatePath(entry.SourcePath, "已取消登记的来源");
+            ArgumentNullException.ThrowIfNull(entry.SourceKey);
+            InstanceSettings.ValidateText(entry.SourceKey, 2048, "已取消登记的实例标识");
+        }
         var directories = new HashSet<string>(WonderPath.Comparer);
         foreach (var directory in GameDirectories)
         {

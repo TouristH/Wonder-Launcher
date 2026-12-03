@@ -5,7 +5,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 
 namespace Wonder.Desktop;
 
@@ -16,19 +15,17 @@ internal sealed class DeleteConfirmationWindow : Window
     public DeleteConfirmationWindow(string title, string path, string description, Func<string, Task<string?>> delete, string? instructions = null)
     {
         Title = "删除确认 · Wonder Launcher"; Width = 560; Height = 440; MinWidth = 460; MinHeight = 360;
-        Background = Palette.Background; Foreground = Palette.Text; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        PageStyles.ApplyWindowTheme(this); WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(24) };
         var content = new StackPanel { Spacing = 12 };
-        var heading = PageStyles.PageTitle("移入系统回收站");
-        heading.Foreground = Palette.Error;
-        content.Children.Add(heading);
+        content.Children.Add(PageStyles.PageTitle("移入系统回收站", TextTone.Error));
         content.Children.Add(PageStyles.SectionTitle(title));
-        content.Children.Add(new SelectableTextBlock { Text = path, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Accent });
+        content.Children.Add(PageStyles.Body(path, TextTone.Accent, selectable: true));
         content.Children.Add(PageStyles.Hint(description));
         content.Children.Add(PageStyles.Hint(instructions ?? "将移走上述目录中的文件并移除登记。请核对路径，然后准确输入小写 sure。取消不会修改文件。"));
         var word = new TextBox { MaxLength = 32, PlaceholderText = "sure" }; AutomationProperties.SetName(word, "删除确认词"); content.Children.Add(word);
-        var error = PageStyles.Hint(""); error.Foreground = Palette.Error; content.Children.Add(error);
+        var error = PageStyles.Error(); content.Children.Add(error);
         layout.Children.Add(new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10, Margin = new Thickness(0, 16, 0, 0) };
         var cancel = new Button { Content = "取消" }; AutomationProperties.SetName(cancel, "取消删除"); cancel.Click += (_, _) => Close(false);

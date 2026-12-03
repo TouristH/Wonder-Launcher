@@ -14,12 +14,18 @@ public sealed partial class InstanceFileOperations
     private const int IconLimit = 2 * 1024 * 1024;
     private const int ScreenshotLimit = 32 * 1024 * 1024;
 
-    public IReadOnlyList<InstanceContent> ReadContent(string gameDirectory, InstanceContentKind kind, CancellationToken ct)
+    public IReadOnlyList<InstanceContent> ReadContent(string gameDirectory, InstanceContentKind kind, CancellationToken ct) =>
+        ReadContent(gameDirectory, kind, ct, dataPackTargetsOnly: false);
+
+    public IReadOnlyList<InstanceContent> ReadDataPackWorlds(string gameDirectory, CancellationToken ct) =>
+        ReadContent(gameDirectory, InstanceContentKind.World, ct, dataPackTargetsOnly: true);
+
+    private static IReadOnlyList<InstanceContent> ReadContent(string gameDirectory, InstanceContentKind kind, CancellationToken ct, bool dataPackTargetsOnly)
     {
         var (active, inactive) = ContentDirectories(gameDirectory, kind);
         var entries = new List<InstanceContent>();
         Scan(active, false);
-        if (kind is InstanceContentKind.ResourcePack or InstanceContentKind.ShaderPack or InstanceContentKind.World)
+        if (!dataPackTargetsOnly && kind is (InstanceContentKind.ResourcePack or InstanceContentKind.ShaderPack or InstanceContentKind.World))
             Scan(inactive, true);
         return entries.OrderBy(entry => entry.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(entry => entry.FileName, WonderPath.Comparer).ThenByDescending(entry => entry.Enabled).ToArray();
@@ -33,10 +39,15 @@ public sealed partial class InstanceFileOperations
                 ct.ThrowIfCancellationRequested();
                 if (!child.Exists || (child.Attributes & FileAttributes.ReparsePoint) != 0 ||
                     !TryDescribe(child, kind, stashed, out var name, out var enabled)) continue;
-                if (ReadEntry(child, kind, name, enabled, ct) is { } entry) entries.Add(entry);
+                if (dataPackTargetsOnly && !IsJavaWorld(child.FullName)) continue;
+                if (ReadEntry(child, kind, name, enabled, ct) is { } entry)
+                    entries.Add(dataPackTargetsOnly ? entry with { FileSystemIdentity = LinuxFileIdentity.Read(child.FullName) } : entry);
             }
         }
     }
+
+    internal static bool IsJavaWorld(string directory) => new[] { "level.dat", "level.dat_old" }.Any(name =>
+        DirectoryMember(directory, name) is { } path && InstanceWorldMetadata.HasJavaWorldData(path));
 
     public byte[]? ReadContentIcon(string gameDirectory, InstanceContent item, CancellationToken ct)
     {
@@ -229,7 +240,7 @@ public sealed partial class InstanceFileOperations
         return bytes;
     }
 
-    private static void EnsurePathWithoutLinks(string path)
+    internal static void EnsurePathWithoutLinks(string path)
     {
         for (var part = Path.GetFullPath(path); part is not null; part = Path.GetDirectoryName(part))
         {

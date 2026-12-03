@@ -5,7 +5,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace Wonder.Desktop;
@@ -20,8 +19,7 @@ internal sealed class AreaRenameWindow : Window
         CanResize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Palette.Background;
-        Foreground = Palette.Text;
+        PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
 
         var body = new StackPanel { Margin = new Thickness(24), Spacing = 10 };
@@ -29,8 +27,9 @@ internal sealed class AreaRenameWindow : Window
         var input = new TextBox { Text = title, PlaceholderText = "输入功能区名称", AcceptsReturn = false };
         AutomationProperties.SetName(input, "功能区名称");
         body.Children.Add(input);
-        body.Children.Add(new TextBlock { Text = "1–120 个字符，名称随布局自动保存。", Foreground = Palette.Muted, FontSize = 12 });
-        var error = new TextBlock { Foreground = Palette.Error, FontSize = 12, MinHeight = 18, TextWrapping = TextWrapping.Wrap };
+        body.Children.Add(PageStyles.Hint("1–120 个字符，名称随布局自动保存。"));
+        var error = PageStyles.Error();
+        error.MinHeight = 18;
         AutomationProperties.SetName(error, "名称校验提示");
         body.Children.Add(error);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10 };

@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only; additional terms: see ADDITIONAL_TERMS.md in the repository root. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Wonder.UI/Wonder.UI.csproj" />
+    <PackageReference Include="Avalonia" Version="12.1.1" />
+  </ItemGroup>
+</Project>

@@ -12,4 +12,5 @@ public sealed record InstanceContent(string Path, string FileName, InstanceConte
     IReadOnlyList<InstanceContentDetail> Details, string? IconPath)
 {
     public DateTimeOffset CreatedAt { get; init; }
+    public string? FileSystemIdentity { get; init; }
 }

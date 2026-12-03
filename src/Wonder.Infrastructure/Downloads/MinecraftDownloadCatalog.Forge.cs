@@ -12,7 +12,7 @@ namespace Wonder.Infrastructure;
 public sealed partial class MinecraftDownloadCatalog
 {
     // Interpret the official installer format. No launcher-specific installer helper is bundled.
-    private async Task<string> InstallForgeArchive(string installer, string root, string java, JsonElement minecraft,
+    private async Task<string> InstallForgeArchive(string installer, string root, JavaRuntime java, JsonElement minecraft,
         DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         using var archive = ZipFile.OpenRead(installer);
@@ -46,8 +46,8 @@ public sealed partial class MinecraftDownloadCatalog
         else
         {
             if (install.Get("minecraft").Text() != minecraftId) throw new InvalidDataException("加载器安装器目标版本不匹配。");
-            await InstallLibraries(install, root, options, progress, ct, deferGenerated: true);
-            await InstallLibraries(version, root, options, progress, ct, deferGenerated: true);
+            await InstallLibraries(install, root, java.Architecture, options, progress, ct, deferGenerated: true);
+            await InstallLibraries(version, root, java.Architecture, options, progress, ct, deferGenerated: true);
             var libraryRoot = Path.Combine(root, "libraries");
             var variables = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -120,7 +120,7 @@ public sealed partial class MinecraftDownloadCatalog
                     var classPath = processor.Get("classpath").Items().Select(x => Library(x.Text() ?? "")).Prepend(jar).ToArray();
                     if (classPath.Any(x => !File.Exists(x))) throw new FileNotFoundException("安装处理器缺少依赖库。");
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromMinutes(10));
-                    using var process = new Process { StartInfo = JavaRuntime.StartInfo(java, root, new[] { "-cp", string.Join(Path.PathSeparator, classPath), main }.Concat(arguments)) };
+                    using var process = new Process { StartInfo = JavaRuntime.StartInfo(java.Executable, root, new[] { "-cp", string.Join(Path.PathSeparator, classPath), main }.Concat(arguments)) };
                     process.Start(); var stdout = Drain(process.StandardOutput, timeout.Token); var stderr = Drain(process.StandardError, timeout.Token);
                     try { await process.WaitForExitAsync(timeout.Token); await Task.WhenAll(stdout, stderr); }
                     catch (OperationCanceledException)
@@ -136,7 +136,7 @@ public sealed partial class MinecraftDownloadCatalog
                     if (!File.Exists(output.Path) || !await MatchesHash(new("", output.Path, output.Hash), ct)) throw new InvalidDataException("加载器处理结果校验失败：" + Path.GetFileName(output.Path));
             }
         }
-        await InstallLibraries(version, root, options, progress, ct, embeddedLibrary: legacyLibrary);
+        await InstallLibraries(version, root, java.Architecture, options, progress, ct, embeddedLibrary: legacyLibrary);
         await WriteJson(Path.Combine(root, "versions", id, id + ".json"), version.GetRawText(), ct);
         return id;
     }

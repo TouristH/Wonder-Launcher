@@ -33,59 +33,71 @@ if (!$SourceRoot) {
 }
 $SourceRoot = [IO.Path]::GetFullPath($SourceRoot)
 $version = ([xml](Get-Content -LiteralPath (Join-Path $SourceRoot 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
-$documents = @('README.md','Wonder.md','PRIVACY.md','LICENSE','LICENSE.zh-CN.md','ADDITIONAL_TERMS.md','BRANDING.md','NOTICE','THIRD-PARTY-NOTICES.md','CONTRIBUTING.md')
-$guides = @('README.md','13-wonder-ui-foundation.md','14-settings-component.md','15-portable-data-and-motion.md','16-component-system.md',
-    '18-instance-management-and-launch.md','21-settings-pages-and-instance-cards.md','22-instance-selection-and-directory-actions.md',
-    '26-account-management.md','28-login-diagnostics-and-default-skins.md','30-layered-skins-capes-and-avatars.md','31-linux-trial.md',
-    '32-native-cross-platform.md','33-download-center.md','35-plugins.md','36-plugin-development.md','37-lightweight-distribution.md')
+$documents = @(& (Join-Path $PSScriptRoot 'Wonder.ReleaseFiles.ps1') -Root $SourceRoot -DocumentsOnly)
+$go = (Get-Command go -CommandType Application -ErrorAction Stop).Source
 $archives = @()
+$materials = Join-Path $stage 'materials.zip'
+$zip = [IO.Compression.ZipFile]::Open($materials, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($document in $documents) {
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $SourceRoot $document), $document)
+    }
+} finally { $zip.Dispose() }
+
 foreach ($rid in $Runtime | Select-Object -Unique) {
-    $name = "Wonder-$rid-lightweight"
-    $app = Join-Path $stage $name
-    $executable = if ($rid -eq 'win-x64') { 'Wonder.Desktop.exe' } else { 'Wonder.Desktop' }
-    # All app dependencies remain bundled. Only Microsoft.NETCore.App is external.
+    $windows = $rid -eq 'win-x64'
+    $target = if ($windows) { 'windows' } else { 'linux' }
+    $executable = if ($windows) { 'Wonder.Desktop.exe' } else { 'Wonder.Desktop' }
+    $extension = if ($windows) { '.exe' } else { '' }
+    $app = Join-Path $stage "payload-$rid"
     dotnet publish (Join-Path $SourceRoot 'src/Wonder.Desktop/Wonder.Desktop.csproj') -c Release -r $rid --self-contained false `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:WonderExternalDependencies=false `
         -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
         --artifacts-path (Join-Path $stage "build-$rid") -o $app --nologo
-    if ($LASTEXITCODE -ne 0) { throw "Lightweight publish failed: $rid" }
-    $files = @(Get-ChildItem -LiteralPath $app -Recurse -File)
-    if ($files.Count -ne 1 -or $files[0].Name -ne $executable) { throw "Expected one complete framework-dependent payload for $rid; review dependencies." }
-    $scripts = if ($rid -eq 'win-x64') { @('Wonder.cmd','Wonder.Runtime.ps1') } else { @('Wonder.sh','Wonder.Runtime.sh') }
-    foreach ($script in $scripts) {
-        $text = [IO.File]::ReadAllText((Join-Path $SourceRoot "packaging/$script"))
-        if ($script.EndsWith('.sh')) { $text = $text.Replace("`r`n", "`n") }
-        if ($script.EndsWith('.cmd')) { $text = $text.Replace("`r`n", "`n").Replace("`n", "`r`n") }
-        [IO.File]::WriteAllText((Join-Path $app $script), $text, [Text.UTF8Encoding]::new($script.EndsWith('.ps1')))
+    if ($LASTEXITCODE -ne 0) { throw "Lightweight payload publish failed: $rid" }
+    $files = @(Get-ChildItem -LiteralPath $app -File -Recurse)
+    if ($files.Count -ne 1 -or $files[0].Name -ne $executable) { throw "Expected a single managed payload for $rid." }
+    $payload = $files[0].FullName
+    $work = Join-Path $stage "bootstrap-$rid"
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    $bootstrapSource = Join-Path $SourceRoot 'packaging/bootstrap'
+    Copy-Item -LiteralPath (Join-Path $bootstrapSource 'go.mod') -Destination $work
+    foreach ($file in (Get-ChildItem -LiteralPath $bootstrapSource -Filter '*.go' -File)) {
+        if ($file.Name -notlike '*_test.go') { Copy-Item -LiteralPath $file.FullName -Destination $work }
     }
-    foreach ($document in $documents) { Copy-Item -LiteralPath (Join-Path $SourceRoot $document) -Destination $app }
-    $help = Join-Path $app 'Guides'
-    New-Item -ItemType Directory -Path $help -Force | Out-Null
-    foreach ($guide in $guides) { Copy-Item -LiteralPath (Join-Path $SourceRoot "Guides/$guide") -Destination $help }
-    Copy-Item -LiteralPath (Join-Path $SourceRoot 'ThirdPartyLicenses') -Destination $app -Recurse
-    if ($rid -eq 'win-x64') {
-        $archive = Join-Path $OutputDirectory "Wonder-$version-$rid-lightweight.zip"
-        if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
-        [IO.Compression.ZipFile]::CreateFromDirectory($app, $archive, [IO.Compression.CompressionLevel]::Optimal, $true)
-    } else {
-        $archive = Join-Path $OutputDirectory "Wonder-$version-$rid-lightweight.tar.gz"
-        $output = [IO.File]::Create($archive)
-        $gzip = [IO.Compression.GZipStream]::new($output, [IO.Compression.CompressionLevel]::Optimal)
-        $writer = [System.Formats.Tar.TarWriter]::new($gzip, [System.Formats.Tar.TarEntryFormat]::Pax, $true)
+    Copy-Item -LiteralPath $materials -Destination $work
+    [IO.File]::WriteAllText((Join-Path $work 'payload.sha256'), (Get-FileHash -LiteralPath $payload).Hash.ToLowerInvariant())
+    $inputFile = [IO.File]::OpenRead($payload)
+    try {
+        $output = [IO.File]::Create((Join-Path $work 'payload.gz'))
         try {
-            foreach ($item in Get-ChildItem -LiteralPath $app -Recurse -File | Sort-Object FullName) {
-                $relative = [IO.Path]::GetRelativePath($app, $item.FullName).Replace('\','/')
-                $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, "$name/$relative")
-                $entry.Mode = [IO.UnixFileMode]$(if ($relative -eq 'Wonder.Desktop' -or $relative.EndsWith('.sh')) { 493 } else { 420 })
-                $entry.Uid = 0; $entry.Gid = 0; $entry.UserName = ''; $entry.GroupName = ''
-                $entry.ModificationTime = [DateTimeOffset]$item.LastWriteTimeUtc
-                $input = [IO.File]::OpenRead($item.FullName)
-                try { $entry.DataStream = $input; $writer.WriteEntry($entry) } finally { $input.Dispose() }
-            }
-        } finally { $writer.Dispose(); $gzip.Dispose(); $output.Dispose() }
-    }
-    $archives += $archive
-    Write-Output "Lightweight package: $archive ($((Get-Item -LiteralPath $archive).Length) bytes)"
+            $gzip = [IO.Compression.GZipStream]::new($output, [IO.Compression.CompressionLevel]::Optimal, $true)
+            try { $inputFile.CopyTo($gzip) } finally { $gzip.Dispose() }
+        } finally { $output.Dispose() }
+    } finally { $inputFile.Dispose() }
+
+    $name = "Wonder-$version-$rid-lightweight$extension"
+    $built = Join-Path $work $name
+    $linkFlags = if ($windows) { '-s -w -H=windowsgui' } else { '-s -w' }
+    $build = Start-Process -FilePath $go -WorkingDirectory $work -Environment @{
+        GOOS = $target; GOARCH = 'amd64'; CGO_ENABLED = '0'; GOTOOLCHAIN = 'local'; GOWORK = 'off'
+    } -ArgumentList @('build','-trimpath','-buildvcs=false',('-ldflags="' + $linkFlags + '"'),'-o',$name,'.') -NoNewWindow -Wait -PassThru
+    if ($build.ExitCode -ne 0) { throw "Native lightweight application build failed for $rid." }
+    if ($windows) {
+        # Reuse the icon, version info and manifest from Wonder's own Windows application.
+        $sdkVersion = (dotnet --version).Trim()
+        $sdk = @(dotnet --list-sdks | Where-Object { $_.StartsWith("$sdkVersion [") })[0]
+        if ($sdk -notmatch '\[(.+)\]$') { throw "Cannot locate .NET SDK $sdkVersion." }
+        Add-Type -Path (Join-Path $Matches[1] "$sdkVersion/Microsoft.NET.HostModel.dll")
+        $resources = [Microsoft.NET.HostModel.ResourceUpdater]::new($built)
+        try { [void]$resources.AddResourcesFromPEImage($payload); $resources.Update() }
+        finally { $resources.Dispose() }
+    } elseif (!$IsWindows) { [IO.File]::SetUnixFileMode($built, [IO.UnixFileMode]493) }
+
+    $releasePath = Join-Path $OutputDirectory $name
+    Copy-Item -LiteralPath $built -Destination $releasePath -Force
+    $archives += $releasePath
+    Write-Output "Lightweight application: $releasePath ($((Get-Item -LiteralPath $releasePath).Length) bytes)"
 }
 $sums = foreach ($archive in $archives) { (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + (Split-Path $archive -Leaf) }
 [IO.File]::WriteAllText((Join-Path $OutputDirectory "Wonder-$version-lightweight-SHA256SUMS"), ($sums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))

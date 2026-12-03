@@ -17,7 +17,14 @@ public static class WonderInstanceConfigurationStore
         AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 32
     };
 
-    public static void Create(string gameRoot, string instanceName, string versionId, string? javaPath, bool installInCollection = false, bool shareGameDirectory = false)
+    public static void Create(string gameRoot, string instanceName, string versionId, string? javaPath, bool installInCollection = false, bool shareGameDirectory = false) =>
+        CreateConfiguration(gameRoot, instanceName, versionId, javaPath, installInCollection, shareGameDirectory, null);
+
+    internal static void CreateRestoredIdentity(string stage, GameInstance original, string versionId) =>
+        CreateConfiguration(stage, original.Name, versionId, null, original.CollectionDirectory is not null, false, original.Id);
+
+    private static void CreateConfiguration(string gameRoot, string instanceName, string versionId, string? javaPath,
+        bool installInCollection, bool shareGameDirectory, string? restoredId)
     {
         var root = FullRoot(gameRoot);
         var path = Path.Combine(root, FileName);
@@ -28,13 +35,13 @@ public static class WonderInstanceConfigurationStore
                 throw new IOException("此目录已有不同的 Wonder 实例配置，未覆盖。");
             return;
         }
-        if (installInCollection && CollectionRoot(root) is null || shareGameDirectory && !installInCollection)
+        if (restoredId is null && installInCollection && CollectionRoot(root) is null || shareGameDirectory && !installInCollection)
             throw new ArgumentException("新实例必须位于所选游戏目录的 instances 文件夹下。");
         var settings = new InstanceSettings { JavaPath = javaPath };
         settings.Validate();
         var document = new Configuration
         {
-            Id = Guid.NewGuid().ToString("N"), Name = instanceName, VersionId = CheckedSegment(versionId),
+            Id = restoredId ?? Guid.NewGuid().ToString("N"), Name = instanceName, VersionId = CheckedSegment(versionId),
             CreatedAt = DateTimeOffset.UtcNow, CreatedBy = new("Wonder Minecraft Launcher", LauncherBuildInfo.Version),
             LaunchSettings = EncodeSettings(root, settings), InstallInCollection = installInCollection, ShareGameDirectory = shareGameDirectory
         };
@@ -61,6 +68,8 @@ public static class WonderInstanceConfigurationStore
         var root = FullRoot(gameRoot);
         return ToInstance(root, Load(root));
     }
+
+    internal static string ReadIdentity(string gameRoot) => Load(FullRoot(gameRoot)).Id;
 
     /// <summary>Returns bytes for the caller's transaction; preserves immutable creation provenance.</summary>
     public static byte[] Serialize(GameInstance instance)

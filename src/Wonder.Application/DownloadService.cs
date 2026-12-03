@@ -22,6 +22,14 @@ public sealed class DownloadService : IDisposable
     public DownloadOptions Options { get { lock (_gate) return _options; } }
     public IReadOnlyList<DownloadTaskSnapshot> Tasks { get { lock (_gate) return _jobs.Select(x => x.Snapshot).ToArray(); } }
 
+    public ResourceInstallRequest? InstalledPackHistory(GameInstance instance)
+    {
+        lock (_gate)
+            return _jobs.Where(job => job.Snapshot.State == DownloadTaskState.Completed)
+                .Select(job => job.Resource).LastOrDefault(request => request is { Project.Kind: DownloadResourceKind.Modpack, DownloadOnly: false } &&
+                    WonderPath.Comparer.Equals(Path.GetFullPath(Path.Combine(request.TargetDirectory, ".minecraft")), instance.RootDirectory));
+    }
+
     public DownloadService(IDownloadCatalog catalog, string? journalPath = null, Func<string, Task>? import = null,
         GameFileOperationCoordinator? fileCoordinator = null)
     {
@@ -59,7 +67,12 @@ public sealed class DownloadService : IDisposable
     { options.Validate(); lock (_gate) _options = options; Notify(); }
 
     public string QueueGame(GameInstallRequest request) => Enqueue(request.InstanceName + " · Minecraft " + request.MinecraftVersion, request, null);
-    public string QueueResource(ResourceInstallRequest request) => Enqueue(request.Project.Title + " · " + request.Version.VersionNumber, null, request);
+    public string QueueResource(ResourceInstallRequest request)
+    {
+        var title = request.Project.Title + " · " + request.Version.VersionNumber;
+        if (!request.DownloadOnly && request.DataPackWorld is { } world) title += " · " + world.DirectoryName;
+        return Enqueue(title, null, request);
+    }
 
     private string Enqueue(string title, GameInstallRequest? game, ResourceInstallRequest? resource)
     {
@@ -148,7 +161,8 @@ public sealed class DownloadService : IDisposable
             // Installs own the entire new directory. Resource tasks are serialized and may share
             // an existing instance, but two pending versions of the same project are ambiguous.
             var sameProject = other.Resource?.Project is { } existing && resource?.Project is { } requested &&
-                existing.Provider == requested.Provider && existing.Id == requested.Id;
+                existing.Provider == requested.Provider && existing.Id == requested.Id &&
+                WonderPath.Comparer.Equals(other.Resource.DataPackWorld?.DirectoryName, resource.DataPackWorld?.DirectoryName);
             if (createsInstance || CreatesInstance(other.Game, other.Resource) ||
                 sameProject)
                 throw new InvalidOperationException("此目标已有相同或冲突的未结束任务，请等待完成或先取消。");
@@ -160,8 +174,11 @@ public sealed class DownloadService : IDisposable
         if (request.Project is null || request.Version is null || !Enum.IsDefined(request.Project.Kind) ||
             !Enum.IsDefined(request.Project.Provider) || string.IsNullOrWhiteSpace(request.Project.Id))
             throw new ArgumentException("下载资源信息无效。");
+        if (!request.DownloadOnly && request.Project.Kind == DownloadResourceKind.DataPack &&
+            (request.DataPackWorld is not { } world || !world.IsValid || string.IsNullOrWhiteSpace(request.MinecraftVersion)))
+            throw new ArgumentException("安装数据包前请选择实例中的一个 Java 版存档。");
         var version = request.Version;
-        return request with { Version = version with { GameVersions = version.GameVersions.ToArray(), Loaders = version.Loaders.ToArray(), Files = version.Files.ToArray(), Dependencies = version.Dependencies.ToArray() } };
+        return request with { LocalOptionalFiles = request.LocalOptionalFiles?.ToArray(), Version = version with { GameVersions = version.GameVersions.ToArray(), Loaders = version.Loaders.ToArray(), Files = version.Files.ToArray(), Dependencies = version.Dependencies.ToArray() } };
     }
     private void Schedule()
     { if (!_draining && !_disposed && !_shutdownRequested) { _draining = true; _drainTask = Task.Run(DrainAsync); } }

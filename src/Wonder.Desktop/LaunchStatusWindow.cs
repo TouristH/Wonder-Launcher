@@ -15,7 +15,7 @@ namespace Wonder.Desktop;
 internal sealed class LaunchStatusWindow : ToolWindow, IDisposable
 {
     private readonly InstanceService _service;
-    private readonly TextBlock _status = PageStyles.Hint("");
+    private readonly StatusTextBlock _status = new();
     private readonly TextBox _logs = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Button _cancel = new() { Content = "取消启动准备" };
     private int _pending;
@@ -25,7 +25,7 @@ internal sealed class LaunchStatusWindow : ToolWindow, IDisposable
     {
         _service = service;
         Title = "启动状态 · Wonder"; Width = 740; Height = 520; MinWidth = 480; MinHeight = 320;
-        Background = Palette.Background;
+        PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(24), RowSpacing = 14 };
         var header = new StackPanel { Spacing = 8 };
@@ -59,7 +59,7 @@ internal sealed class LaunchStatusWindow : ToolWindow, IDisposable
     {
         if (_disposed) return;
         _status.Text = _service.Error is { } error ? _service.StatusMessage + "\n" + error : _service.StatusMessage;
-        _status.Foreground = _service.Error is null ? Palette.Muted : Palette.Error;
+        _status.IsError = _service.Error is not null;
         var text = string.Join(Environment.NewLine, _service.LogLines);
         if (_logs.Text != text) { _logs.Text = text; _logs.CaretIndex = text.Length; }
         _cancel.IsVisible = _service.LaunchPhase == LaunchPhase.Preparing;

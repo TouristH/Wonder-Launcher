@@ -18,14 +18,17 @@ namespace Wonder.Desktop;
 internal sealed partial class DownloadCenterWindow : ToolWindow
 {
     internal const bool ShowCurseForgeByDefault = false;
+    private const int DataPackPage = 5, TasksPage = 6;
+    private bool IsResourcePage => _page is >= 1 and <= DataPackPage;
 
     private readonly DownloadService _downloads;
     private readonly InstanceService _instances;
     private readonly bool _showCurseForge;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly List<Button> _navigation = [];
+    private readonly List<NavigationCardButton> _navigation = [];
     private readonly Control _gamePage, _resourcesPage, _tasksPage;
-    private readonly TextBlock _title, _subtitle, _source, _status;
+    private readonly TextBlock _title, _subtitle, _source;
+    private readonly StatusTextBlock _status;
     private readonly ScrollViewer _scroll;
     private int _page, _refreshPending;
     private bool _closed;
@@ -36,7 +39,7 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
         _downloads = downloads; _instances = instances;
         _showCurseForge = showCurseForge;
         Title = "下载 · Wonder Launcher"; Width = 1120; Height = 810; MinWidth = 860; MinHeight = 580;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Palette.Background; Foreground = Palette.Text;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner; PageStyles.ApplyWindowTheme(this);
         WonderMark.ApplyIcon(this);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(24) };
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 22) };
@@ -47,13 +50,13 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
         Grid.SetColumn(settings, 1); heading.Children.Add(settings); layout.Children.Add(heading);
         var content = new Grid { ColumnDefinitions = new ColumnDefinitions("190,22,*") };
         var nav = new StackPanel { Spacing = 8 };
-        string[] titles = ["游戏", "模组", "整合包", "资源包", "光影", "任务管理"];
-        string[] captions = ["Minecraft 与加载器", "拓展游戏玩法", "一键安装新实例", "方块、音效与界面", "光照与渲染效果", "进度、暂停与重试"];
+        string[] titles = ["游戏", "模组", "整合包", "资源包", "光影", "数据包", "任务管理"];
+        string[] captions = ["Minecraft 与加载器", "拓展游戏玩法", "一键安装新实例", "方块、音效与界面", "光照与渲染效果", "存档玩法与规则", "进度、暂停与重试"];
         for (var i = 0; i < titles.Length; i++)
         {
             var index = i;
-            var button = PageStyles.CardButton("下载分类·" + titles[i], titles[i], captions[i], null, () => SelectPage(index));
-            button.MinHeight = 68; PageStyles.SetCompact(button, true); _navigation.Add(button); nav.Children.Add(button);
+            var button = new NavigationCardButton(WonderMotion.Clock, "下载分类·" + titles[i], titles[i], captions[i], null, () => SelectPage(index));
+            button.MinHeight = 68; button.SetCompact(true); _navigation.Add(button); nav.Children.Add(button);
         }
         content.Children.Add(new ScrollViewer { Content = nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var body = new StackPanel { Spacing = 15, Margin = new Thickness(0, 0, 6, 18) };
@@ -62,7 +65,7 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
         body.Children.Add(_gamePage); body.Children.Add(_resourcesPage); body.Children.Add(_tasksPage);
         _scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetColumn(_scroll, 2); content.Children.Add(_scroll); Grid.SetRow(content, 1); layout.Children.Add(content);
-        _status = PageStyles.Hint("关闭此窗口后，下载任务继续运行。");
+        _status = new StatusTextBlock { Text = "关闭此窗口后，下载任务继续运行。" };
         _status.Margin = new Thickness(0, 15, 0, 0); AutomationProperties.SetName(_status, "下载中心状态");
         Grid.SetRow(_status, 2); layout.Children.Add(_status); Content = layout;
         downloads.Changed += OnDownloadsChanged; instances.Changed += OnInstancesChanged;
@@ -79,23 +82,26 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
     private void SelectPage(int page, GameInstance? resourceTarget = null)
     {
         var changed = page != _page; _page = page;
-        for (var i = 0; i < _navigation.Count; i++) PageStyles.SetSelected(_navigation[i], i == page);
-        _gamePage.IsVisible = page == 0; _resourcesPage.IsVisible = page is >= 1 and <= 4; _tasksPage.IsVisible = page == 5;
-        _title.Text = page switch { 0 => "安装 Minecraft", 1 => "发现模组", 2 => "发现整合包", 3 => "发现资源包", 4 => "发现光影", _ => "下载任务" };
+        for (var i = 0; i < _navigation.Count; i++) _navigation[i].Selected = i == page;
+        _navigation[page].BringIntoView();
+        _gamePage.IsVisible = page == 0; _resourcesPage.IsVisible = IsResourcePage; _tasksPage.IsVisible = page == TasksPage;
+        _title.Text = page switch { 0 => "安装 Minecraft", 1 => "发现模组", 2 => "发现整合包", 3 => "发现资源包", 4 => "发现光影", DataPackPage => "发现数据包", _ => "下载任务" };
         _subtitle.Text = page switch
         {
             0 => "选择游戏版本和加载器，创建独立实例；安装完成后自动加入实例管理。",
             2 => "选择整合包，在新目录中安装游戏、加载器和资源。",
-            5 => "查看每一步的进度。暂停和继续复用已下载文件，失败后可以重试。",
-            _ => "按来源、Minecraft 版本与加载器筛选资源，可安装到实例或单独下载。"
+            DataPackPage => "按内容分类与 Minecraft 版本筛选数据包，选择实例和存档安装，或单独下载。",
+            TasksPage => "查看每一步的进度。暂停和继续复用已下载文件，失败后可以重试。",
+            _ => "按内容分类、Minecraft 版本与加载器筛选资源，可安装到实例或单独下载。"
         };
         _scroll.Offset = default;
         if (changed || resourceTarget is not null)
         {
             _resourceRequest?.Cancel(); _versionRequest?.Cancel();
-            if (page is >= 1 and <= 4)
+            if (IsResourcePage)
             {
-                _targetInstanceRow.IsVisible = page != 2;
+                _targetInstanceRow.IsVisible = true;
+                _managedResources.IsVisible = page is 1 or 2 && _downloads.Catalog is IResourceUpdates;
                 if (resourceTarget is not null)
                 {
                     _resourceGame.Text = resourceTarget.GameVersion;
@@ -104,8 +110,9 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
                 }
                 UiOperation.Start(() => SearchResourcesAsync(0), () => _closed);
             }
+            else { _categoryRequest?.Cancel(); _categoryContext = null; ResetWorlds(); }
         }
-        if (page == 5) RefreshTasks();
+        if (page == TasksPage) RefreshTasks();
     }
 
     private void OnDownloadsChanged(object? sender, EventArgs e)
@@ -122,17 +129,14 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
     private void RefreshDownloads()
     {
         _source.Text = "下载源：" + SourceLabel(_downloads.Options.Source) + $" · {_downloads.Options.ConcurrentFiles} 文件并发 · {_downloads.Options.ConnectionsPerFile} 连接/文件";
-        if (_page == 5) RefreshTasks();
+        if (_page == TasksPage) RefreshTasks();
         if (_downloads.StorageError is { } error) ShowStatus(error, true);
     }
     internal static string SourceLabel(DownloadSource source) => source switch { DownloadSource.Official => "官方", DownloadSource.BmclApi => "BMCLAPI", _ => "自动（镜像优先）" };
-    private void ShowStatus(string message, bool error = false) { if (_closed) return; _status.Text = message; _status.Foreground = error ? Palette.Error : Palette.Muted; }
-    private void Queued(string title) { ShowStatus(title + " 已加入下载队列。关闭窗口不影响下载。"); SelectPage(5); }
-    private static Button ActionButton(string title, Action action)
-    {
-        var button = new Button { Content = title, MinHeight = 34 }; AutomationProperties.SetName(button, title);
-        button.Click += (_, _) => action(); return button;
-    }
+    private void ShowStatus(string message, bool error = false) { if (_closed) return; _status.Text = message; _status.IsError = error; }
+    private void Queued(string title) { ShowStatus(title + " 已加入下载队列。关闭窗口不影响下载。"); SelectPage(TasksPage); }
+    private static Button ActionButton(string title, Action action) =>
+        PageStyles.Button(title, title, action, margin: new Thickness(0));
     private static TextBox Input(string name, string placeholder = "", string? value = null)
     {
         var box = new TextBox { PlaceholderText = placeholder, Text = value, MinHeight = 36 }; AutomationProperties.SetName(box, name); return box;
@@ -179,7 +183,7 @@ internal sealed partial class DownloadCenterWindow : ToolWindow
     private string DefaultGameInstallDirectory() => _instances.SelectedGameDirectory ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "Wonder");
 
-    private static string NewGameInstallPath(string? parent, string? name)
+    internal static string NewGameInstallPath(string? parent, string? name)
     {
         if (string.IsNullOrWhiteSpace(parent) || !Path.IsPathFullyQualified(parent.Trim())) throw new ArgumentException("请选择完整的游戏目录。");
         return NewInstancePath(Path.Combine(parent.Trim(), "instances"), name);

@@ -42,41 +42,28 @@ public sealed partial class MinecraftDownloadCatalog
         var javaPath = string.IsNullOrWhiteSpace(request.JavaPath)
             ? await MojangJavaInstaller.InstallAsync(engine, metadata, root, options, progress, ct)
             : request.JavaPath;
+        var java = await (javaProbe ?? JavaRuntime.Probe)(javaPath, ct);
         var savedJava = Path.IsPathFullyQualified(javaPath) && javaPath.StartsWith(root + Path.DirectorySeparatorChar, WonderPath.Comparison)
             ? Path.Combine(Path.GetFullPath(request.TargetDirectory), ".minecraft", Path.GetRelativePath(root, javaPath)) : javaPath;
-        await WriteJson(Path.Combine(Path.GetDirectoryName(root)!, ".wonder-launch.json"), JsonSerializer.Serialize(new { instanceName = request.InstanceName, javaPath = savedJava }), ct);
         progress = steps.Begin("安装客户端与依赖库");
         var versionDirectory = SafePath(root, "versions/" + StrictSegment(selected.Id)); Directory.CreateDirectory(versionDirectory);
         await WriteJson(Path.Combine(versionDirectory, selected.Id + ".json"), metadata.GetRawText(), ct);
         await engine.DownloadAsync(Descriptor(metadata.Get("downloads").Get("client"), Path.Combine(versionDirectory, selected.Id + ".jar"), MojangPayloadHosts), options, progress, ct);
-        await InstallLibraries(metadata, root, options, progress, ct);
+        await InstallLibraries(metadata, root, java.Architecture, options, progress, ct);
         progress = steps.Begin("下载游戏资源与日志配置");
-        var assetIndex = metadata.Get("assetIndex");
-        if (assetIndex.ValueKind == JsonValueKind.Object)
-        {
-            var assetId = StrictSegment(assetIndex.Get("id").Text() ?? "");
-            var indexPath = Path.Combine(root, "assets", "indexes", assetId + ".json");
-            await engine.DownloadAsync(Descriptor(assetIndex, indexPath, MojangIndexHosts), options with { Source = DownloadSource.Official }, progress, ct);
-            var index = Json(indexPath); var files = new List<DownloadFile>();
-            if (index.Get("objects").ValueKind != JsonValueKind.Object) throw new InvalidDataException("资源索引缺少 objects。");
-            foreach (var item in index.Get("objects").EnumerateObject())
-            {
-                var hash = item.Value.Get("hash").Text() ?? "";
-                if (hash.Length != 40 || !hash.All(char.IsAsciiHexDigit)) throw new InvalidDataException("资源哈希无效。");
-                files.Add(new("https://resources.download.minecraft.net/" + hash[..2] + "/" + hash, Path.Combine(root, "assets", "objects", hash[..2], hash), hash, "SHA1", Long(item.Value.Get("size"))));
-            }
-            await engine.DownloadManyAsync(files.DistinctBy(x => x.Destination).ToArray(), options, progress, ct);
-        }
-        var log = metadata.Get("logging").Get("client").Get("file");
-        if (log.ValueKind == JsonValueKind.Object)
-            await engine.DownloadAsync(Descriptor(log, Path.Combine(root, "assets", "log_configs", StrictSegment(log.Get("id").Text() ?? "")), MojangPayloadHosts), options, progress, ct);
+        await InstallAssets(metadata, root, options, progress, ct);
+        var assetId = metadata.Get("assetIndex").Get("id").Text();
+        var language = MinecraftGameLanguage.Select(assetId is null ? default : Json(SafePath(root, $"assets/indexes/{StrictSegment(assetId)}.json")).Get("objects"),
+            request.MinecraftVersion, System.Globalization.CultureInfo.CurrentUICulture);
+        await WriteJson(Path.Combine(Path.GetDirectoryName(root)!, ".wonder-launch.json"),
+            JsonSerializer.Serialize(new { instanceName = request.InstanceName, javaPath = savedJava, language }), ct);
         progress = steps.Begin("安装模组加载器");
-        var version = await InstallLoader(request, root, javaPath, metadata, options, progress, ct);
+        var version = await InstallLoader(request, root, java, metadata, options, progress, ct);
         progress = steps.Begin("安装可选组件");
-        return await InstallGameAddons(request, version, root, javaPath, options, progress, ct);
+        return await InstallGameAddons(request, version, root, java.Executable, options, progress, ct);
     }
 
-    private async Task<string> InstallLoader(GameInstallRequest request, string root, string javaPath, JsonElement metadata,
+    private async Task<string> InstallLoader(GameInstallRequest request, string root, JavaRuntime java, JsonElement metadata,
         DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         var minecraft = request.MinecraftVersion;
@@ -88,7 +75,7 @@ public sealed partial class MinecraftDownloadCatalog
             var profile = await GetJson($"{LoaderHost(loader)}/v{(loader == "fabric" ? 2 : 3)}/versions/loader/{Escape(minecraft)}/{Escape(loaderVersion)}/profile/json", options, ct);
             var id = StrictSegment(profile.Get("id").Text() ?? "");
             if (profile.Get("inheritsFrom").Text() != minecraft || profile.Get("mainClass").Text() is null) throw new InvalidDataException("加载器版本描述与 Minecraft 版本不匹配。");
-            await InstallLibraries(profile, root, options, progress, ct);
+            await InstallLibraries(profile, root, java.Architecture, options, progress, ct);
             await WriteJson(Path.Combine(root, "versions", id, id + ".json"), profile.GetRawText(), ct);
             return id;
         }
@@ -100,7 +87,7 @@ public sealed partial class MinecraftDownloadCatalog
         var installer = Path.Combine(root, "installer", loader + "-installer.jar");
         var installerHash = await OfficialMavenSha1(installerUrl, options, ct);
         await engine.DownloadAsync(new(installerUrl, installer, installerHash), options, progress, ct);
-        return await InstallForgeArchive(installer, root, javaPath, metadata, options, progress, ct);
+        return await InstallForgeArchive(installer, root, java, metadata, options, progress, ct);
     }
 
     private async Task<string> OfficialMavenSha1(string url, DownloadOptions options, CancellationToken ct)
@@ -111,19 +98,22 @@ public sealed partial class MinecraftDownloadCatalog
         return installerHash;
     }
 
-    private async Task InstallLibraries(JsonElement metadata, string root, DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct,
-        bool deferGenerated = false, string? embeddedLibrary = null)
+    private async Task InstallLibraries(JsonElement metadata, string root, string architecture, DownloadOptions options, IProgress<DownloadProgress>? progress, CancellationToken ct,
+        bool deferGenerated = false, string? embeddedLibrary = null, Func<GameLibraryFile, string, bool>? skipLibrary = null)
     {
-        var arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch { System.Runtime.InteropServices.Architecture.Arm64 => "aarch64", System.Runtime.InteropServices.Architecture.X86 => "x86", _ => "amd64" };
-        var os = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "osx" : "linux";
         var files = new List<DownloadFile>();
-        foreach (var library in metadata.Get("libraries").Items())
+        foreach (var file in GameLibraryFile.ForDocument(metadata, architecture))
         {
-            if (!LaunchArguments.Allowed(library, arch, new Dictionary<string, bool>())) continue;
-            var downloads = library.Get("downloads"); var artifact = downloads.Get("artifact");
-            if (artifact.ValueKind == JsonValueKind.Object)
+            var library = file.Library;
+            var artifact = file.Descriptor;
+            var path = SafePath(Path.Combine(root, "libraries"), file.RelativePath);
+            if (skipLibrary?.Invoke(file, path) == true) continue;
+            if (file.NativeClassifier is not null && library.Get("downloads").ValueKind != JsonValueKind.Undefined)
             {
-                var path = SafePath(Path.Combine(root, "libraries"), artifact.Get("path").Text() ?? LaunchArguments.Maven(library.Get("name").Text() ?? ""));
+                files.Add(Descriptor(artifact, path, MavenHosts));
+            }
+            else if (artifact.ValueKind == JsonValueKind.Object)
+            {
                 if (!string.IsNullOrWhiteSpace(artifact.Get("url").Text())) files.Add(Descriptor(artifact, path, MavenHosts));
                 else if (!deferGenerated)
                 {
@@ -132,34 +122,27 @@ public sealed partial class MinecraftDownloadCatalog
                         throw new InvalidDataException("安装器生成的依赖库校验失败：" + Path.GetFileName(path));
                 }
             }
-            else if (downloads.ValueKind == JsonValueKind.Undefined)
+            else
             {
-                var relative = LaunchArguments.Maven(library.Get("name").Text() ?? "");
-                var destination = SafePath(Path.Combine(root, "libraries"), relative);
+                var relative = file.RelativePath;
                 // Legacy Forge stores the universal JAR inside the verified installer under an unclassified coordinate.
-                if (!WonderPath.Comparer.Equals(destination, embeddedLibrary))
+                if (!WonderPath.Comparer.Equals(path, embeddedLibrary))
                 {
                     var repository = DownloadSourceResolver.RequireUrl(library.Get("url").Text() ?? "https://libraries.minecraft.net/", MavenHosts);
                     if (repository.Query.Length != 0) throw new InvalidDataException("Maven 仓库地址不能包含查询参数。");
                     var baseUri = new Uri(repository.AbsoluteUri.TrimEnd('/') + "/");
                     var escaped = string.Join('/', relative.Split('/').Select(segment => Escape(segment).Replace("%2B", "+", StringComparison.Ordinal)));
                     var url = new Uri(baseUri, escaped).AbsoluteUri;
-                    var descriptor = HashedFile(library, url, destination);
+                    var descriptor = file.NativeClassifier is null ? HashedFile(library, url, path) : null;
                     if (descriptor is null)
                     {
                         // Old verified Forge profiles provide SHA-1 in checksums for libraries without sidecars.
-                        var sha1 = library.Get("checksums").Items().Select(value => value.Text())
+                        var sha1 = file.NativeClassifier is not null ? null : library.Get("checksums").Items().Select(value => value.Text())
                             .FirstOrDefault(value => value is { Length: 40 } && value.All(char.IsAsciiHexDigit));
-                        descriptor = new(url, destination, sha1 ?? await OfficialMavenSha1(url, options, ct));
+                        descriptor = new(url, path, sha1 ?? await OfficialMavenSha1(url, options, ct));
                     }
                     files.Add(descriptor);
                 }
-            }
-            var native = library.Get("natives").Get(os).Text()?.Replace("${arch}", arch.Contains("64", StringComparison.Ordinal) ? "64" : "32");
-            if (native is not null)
-            {
-                var classifier = downloads.Get("classifiers").Get(native);
-                files.Add(Descriptor(classifier, SafePath(Path.Combine(root, "libraries"), classifier.Get("path").Text() ?? LaunchArguments.Maven(library.Get("name").Text() ?? "", native)), MavenHosts));
             }
         }
         await engine.DownloadManyAsync(files.DistinctBy(x => x.Destination).ToArray(), options, progress, ct);
@@ -221,12 +204,17 @@ public sealed partial class MinecraftDownloadCatalog
         WonderInstanceConfigurationStore.Create(stageRoot, launch.Get("instanceName").Text() ?? version, version, configuredJava, grouped, shared);
         File.WriteAllText(Path.Combine(stage, ".wonder-complete.json"), JsonSerializer.Serialize(new { fingerprint = File.ReadAllText(Path.Combine(stage, ".wonder-request.json")), version,
             instanceName = launch.Get("instanceName").Text(), javaPath = launch.Get("javaPath").Text() }));
-        if (shared) PublishSharedInstance(stage, target, stageRoot, ct);
-        else Directory.Move(stage, target);
+        var language = launch.Get("language").Text();
+        if (shared) PublishSharedInstance(stage, target, stageRoot, language, ct);
+        else
+        {
+            MinecraftGameLanguage.InitializeNewInstance(SafePath(stageRoot, "options.txt"), language);
+            Directory.Move(stage, target);
+        }
         return Path.Combine(Path.GetFullPath(target), ".minecraft", "versions", version);
     }
 
-    private static void PublishSharedInstance(string stage, string target, string stageRoot, CancellationToken ct)
+    private static void PublishSharedInstance(string stage, string target, string stageRoot, string? language, CancellationToken ct)
     {
         var collection = WonderInstanceConfigurationStore.CollectionRoot(stageRoot)!;
         var source = SafePath(stageRoot, "mods");
@@ -259,7 +247,7 @@ public sealed partial class MinecraftDownloadCatalog
                 }
             }
             ct.ThrowIfCancellationRequested();
-            Directory.Move(stage, target);
+            MinecraftGameLanguage.PublishWithSharedOptions(SafePath(collection, "options.txt"), language, () => Directory.Move(stage, target));
         }
         catch
         {

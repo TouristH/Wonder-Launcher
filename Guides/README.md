@@ -1,6 +1,6 @@
 # Wonder Launcher 帮助目录
 
-第一次使用 0.8.0，可以先看[从空桌面到第一次启动](../Wonder.md)。查具体操作时，按要完成的事情选一篇。
+第一次使用 0.9.0，可以先看[从空桌面到第一次启动](../Wonder.md)。查具体操作时，按要完成的事情选一篇。
 
 ## 安装或更新
 
@@ -25,6 +25,7 @@
 | --- | --- |
 | 下载游戏、加载器、整合包或资源，查看任务和下载源 | [下载中心](33-download-center.md) |
 | 导入实例、管理模组和存档、配置 Java 或查看崩溃诊断 | [实例管理与启动](18-instance-management-and-launch.md) |
+| 已有实例缺游戏文件或 Java | [检查并修复已有实例](18-instance-management-and-launch.md#检查并修复已有实例) |
 | 看懂卡片上的图标和版本，了解哪些参数可单独设置 | [实例卡片与设置继承](21-settings-pages-and-instance-cards.md) |
 | 切换启动目标、移动游戏目录，或确认删除会影响哪些文件 | [选择、移动与回收](22-instance-selection-and-directory-actions.md) |
 
@@ -36,9 +37,9 @@
 | 处理微软登录错误，选择离线默认皮肤或打开第三方选肤网站 | [登录诊断与默认皮肤](28-login-diagnostics-and-default-skins.md) |
 | 查看双层皮肤、高清纹理、已选披风和账户头像 | [皮肤、披风与头像](30-layered-skins-capes-and-avatars.md) |
 
-## 使用和开发插件
+## 使用插件
 
-玩家从[安装、启用与管理插件](35-plugins.md)开始。想给 Wonder 添加卡片、工作台、启动序列或交互教程，可从 [Wonder API 2 开发指南](36-plugin-development.md)的最小工程开始。
+从在线仓库或本地 ZIP 安装插件后，可以在组件库使用它提供的卡片，也可以在「插件」窗口打开它的交互教程。[安装、启用与管理插件](35-plugins.md)
 
 ## 了解数据和分发条款
 

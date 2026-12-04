@@ -2,7 +2,7 @@
 
 Wonder 是一款面向 Minecraft Java 版的独立桌面启动器。你可以把常用实例、启动按钮、日志和便笺摆在同一个工作区，也可以单独打开组件库，临时使用其中的工具。
 
-当前版本为 **0.8.0 开发预览**。[下载发行文件](https://github.com/TouristH/Wonder-Launcher/releases) · [第一次启动游戏](Wonder.md) · [按主题查找帮助](Guides/README.md)
+当前版本为 **0.8.0 开发预览**。[下载发行文件](https://github.com/WonderLauncher/Wonder-Launcher/releases) · [第一次启动游戏](Wonder.md) · [按主题查找帮助](Guides/README.md)
 
 ## 下载哪个文件
 
@@ -57,4 +57,4 @@ pwsh -File packaging/Wonder.Publish.ps1 -Runtime win-x64
 
 Wonder 的原创代码和文档采用 GPL-3.0-only，附有 GPLv3 第 7(b)、7(c)、7(e) 条允许的署名、修改标识和商标条款。允许合规商业使用。分发程序时，须按许可提供该版本的对应源码，并保留适用的项目及第三方声明。Wonder 由社区独立开发，与 Mojang、Microsoft 无官方隶属或背书关系。[许可全文](LICENSE) · [中文分发说明](LICENSE.zh-CN.md) · [附加条款](ADDITIONAL_TERMS.md) · [品牌政策](BRANDING.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-维护者为 TouristH。一般问题和改进建议可提交到 Issues，涉及账户或安全的问题请通过邮箱联系。[项目 Issues](https://github.com/TouristH/Wonder-Launcher/issues) · [贡献指南](CONTRIBUTING.md) · [联系维护者](mailto:radiafidw@gmail.com)
+维护者为 TouristH。一般问题和改进建议可提交到 Issues，涉及账户或安全的问题请通过邮箱联系。[GitHub 组织主页](https://github.com/WonderLauncher) · [项目 Issues](https://github.com/WonderLauncher/Wonder-Launcher/issues) · [贡献指南](CONTRIBUTING.md) · [联系维护者](mailto:radiafidw@gmail.com)

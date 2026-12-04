@@ -1,6 +1,6 @@
 # 参与 Wonder Launcher
 
-欢迎报告问题、改进文档或贡献代码。普通问题请在 Issues 说明复现步骤、预期结果和实际表现。涉及凭据或个人数据的安全问题请通过邮件私下联系维护者，分享诊断前请先移除敏感信息。[项目 Issues](https://github.com/TouristH/Wonder-Launcher/issues) · [维护者邮箱](mailto:radiafidw@gmail.com)
+欢迎报告问题、改进文档或贡献代码。普通问题请在 Issues 说明复现步骤、预期结果和实际表现。涉及凭据或个人数据的安全问题请通过邮件私下联系维护者，分享诊断前请先移除敏感信息。[项目 Issues](https://github.com/WonderLauncher/Wonder-Launcher/issues) · [维护者邮箱](mailto:radiafidw@gmail.com)
 
 ## 开发与验证
 

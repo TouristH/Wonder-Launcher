@@ -22,7 +22,7 @@ Wonder 的公开 Client ID 为 `fab70daf-af0d-423d-9468-6b42edce3c81`。自行�
 
 #### 版本记录
 
-维护者确认，Wonder 在 **0.5** 已用真实微软账户完成正版登录，并验证了 Minecraft Services AppID 访问。0.7.2 开发预览的 README 曾误写为尚未完成线上验收，`v0.7.2-preview.3` 标签仍保留了旧文。2026 年 11 月 14 日，两条开发历史中的 README 精简提交分别删去了这句笔误。[0.7.2 Preview 3 原文](https://github.com/TouristH/Wonder-Launcher/blob/v0.7.2-preview.3/README.md) · [提交 9258f8f](https://github.com/TouristH/Wonder-Launcher/commit/9258f8fd69932ef5184f4908fa04b2695ffcd5d2) · [提交 2ec2610](https://github.com/TouristH/Wonder-Launcher/commit/2ec2610966412fb7785e1c8f1065b1cc2256d87f)
+维护者确认，Wonder 在 **0.5** 已用真实微软账户完成正版登录，并验证了 Minecraft Services AppID 访问。0.7.2 开发预览的 README 曾误写为尚未完成线上验收，`v0.7.2-preview.3` 标签仍保留了旧文。2026 年 11 月 14 日，两条开发历史中的 README 精简提交分别删去了这句笔误。[0.7.2 Preview 3 原文](https://github.com/WonderLauncher/Wonder-Launcher/blob/v0.7.2-preview.3/README.md) · [提交 9258f8f](https://github.com/WonderLauncher/Wonder-Launcher/commit/9258f8fd69932ef5184f4908fa04b2695ffcd5d2) · [提交 2ec2610](https://github.com/WonderLauncher/Wonder-Launcher/commit/2ec2610966412fb7785e1c8f1065b1cc2256d87f)
 
 ### 正版皮肤与披风
 

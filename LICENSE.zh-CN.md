@@ -4,7 +4,7 @@ Wonder 的原创代码和原创文档采用 GNU 通用公共许可证第 3 版�
 
 ## 使用与修改
 
-你可以运行、研究、复制和修改 Wonder，也可以按许可分发或收费。私人修改可以留在本地。是否向上游提交修改由你决定，贡献者保留自己作品的版权。[项目问题与建议](https://github.com/TouristH/Wonder-Launcher/issues)
+你可以运行、研究、复制和修改 Wonder，也可以按许可分发或收费。私人修改可以留在本地。是否向上游提交修改由你决定，贡献者保留自己作品的版权。[项目问题与建议](https://github.com/WonderLauncher/Wonder-Launcher/issues)
 
 ## 分发源码或程序
 

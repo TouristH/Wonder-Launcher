@@ -60,4 +60,4 @@ Wonder 新安装的实例和整合包默认采用界面语言，目前跟随系�
 | 游戏崩溃 | 在提示中选择保存诊断包，文件会写入 `WonderData/CrashReports/`。分享前先检查里面的日志和路径。[崩溃诊断](Guides/18-instance-management-and-launch.md) |
 | 设置或便笺提示保存失败 | 保持 Wonder 打开，恢复数据目录的写入权限或可用空间，再按提示重试。强制退出可能丢失尚未保存的内容。[自动保存](Guides/15-portable-data-and-motion.md) |
 
-需要查找其他操作时，可以在主窗口按 F1，或打开[完整帮助目录](Guides/README.md)。
+需要查找其他操作时，可以在主窗口按 F1，或打开[完整帮助目录](Guides/README.md)。下载新版本或反馈问题，请使用[发行页](https://github.com/WonderLauncher/Wonder-Launcher/releases)和[项目 Issues](https://github.com/WonderLauncher/Wonder-Launcher/issues)。

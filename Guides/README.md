@@ -1,6 +1,6 @@
 # Wonder Launcher 帮助目录
 
-第一次使用 0.9.0，可以先看[从空桌面到第一次启动](../Wonder.md)。查具体操作时，按要完成的事情选一篇。
+第一次使用 0.9.0，可以先看[从空桌面到第一次启动](../Wonder.md)。查具体操作时，按要完成的事情选一篇。项目入口见 [WonderLauncher 组织主页](https://github.com/WonderLauncher)。
 
 ## 安装或更新
 

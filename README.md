@@ -4,7 +4,7 @@ Wonder 是一款面向 Minecraft Java 版的独立桌面启动器。你可以把
 
 右键桌面组件，选择「快捷方式形态」即可调整这一处入口。启动按钮可显示为图标或横条，便笺和实例管理可铺满功能区。在实例面板里就能浏览目录、重新扫描、选择启动版本和管理实例资源。组件库会标明每个应用在桌面上的快捷方式数量。搜索时，仍在结果中的便笺会保留编辑选区。同区多个面板会平铺，空间不足时通过区标题上的页码切换。[组件形态与共享状态](Guides/16-component-system.md)
 
-当前版本为 **0.9.0 开发预览**。可以在启动时修复缺失的游戏文件，为正在玩的实例备份或更新整合包，也可以在下载中心选好数据包并直接装进指定世界。[下载及完整发行说明](https://github.com/TouristH/Wonder-Launcher/releases/tag/v0.9.0) · [第一次启动游戏](Wonder.md) · [按主题查找帮助](Guides/README.md)
+当前版本为 **0.9.0 开发预览**。可以在启动时修复缺失的游戏文件，为正在玩的实例备份或更新整合包，也可以在下载中心选好数据包并直接装进指定世界。[下载及完整发行说明](https://github.com/WonderLauncher/Wonder-Launcher/releases/tag/v0.9.0) · [第一次启动游戏](Wonder.md) · [按主题查找帮助](Guides/README.md)
 
 ## 下载哪个文件
 
@@ -65,4 +65,4 @@ pwsh -File packaging/Wonder.Publish.ps1 -Runtime win-x64
 
 Wonder 的原创代码和文档采用 GPL-3.0-only，附有 GPLv3 第 7(b)、7(c)、7(e) 条允许的署名、修改标识和商标条款。允许合规商业使用。分发程序时，须按许可提供该版本的对应源码，并保留适用的项目及第三方声明。Wonder 由社区独立开发，与 Mojang、Microsoft 无官方隶属或背书关系。[许可全文](LICENSE) · [中文分发说明](LICENSE.zh-CN.md) · [附加条款](ADDITIONAL_TERMS.md) · [品牌政策](BRANDING.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-维护者为 TouristH。一般问题和改进建议可提交到 Issues，涉及账户或安全的问题请通过邮箱联系。[项目 Issues](https://github.com/TouristH/Wonder-Launcher/issues) · [联系维护者](mailto:radiafidw@gmail.com)
+维护者为 TouristH。一般问题和改进建议可提交到 Issues，涉及账户或安全的问题请通过邮箱联系。[GitHub 组织主页](https://github.com/WonderLauncher) · [项目 Issues](https://github.com/WonderLauncher/Wonder-Launcher/issues) · [联系维护者](mailto:radiafidw@gmail.com)

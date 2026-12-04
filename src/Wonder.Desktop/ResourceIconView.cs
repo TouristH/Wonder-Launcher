@@ -146,7 +146,7 @@ internal sealed class ResourceIconView : Border
             lock (Cache) if (Cache.TryGetValue(key, out var existing)) return existing;
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue("WonderLauncher", LauncherBuildInfo.Version));
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/TouristH/Wonder-Launcher)"));
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/WonderLauncher/Wonder-Launcher)"));
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > MaximumIconBytes) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

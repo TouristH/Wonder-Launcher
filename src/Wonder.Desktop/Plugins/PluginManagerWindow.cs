@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: see ADDITIONAL_TERMS.md in the repository root.
 using System.Diagnostics;
+using System.Net;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -15,8 +16,10 @@ namespace Wonder.Desktop;
 
 internal sealed partial class PluginManagerWindow : ToolWindow
 {
-    internal const string DefaultRepositoryUrl = "https://raw.githubusercontent.com/TouristH/Wonder-Plugins/main/public/v1/index.json";
-    internal const string MirrorRepositoryUrl = "https://cdn.jsdelivr.net/gh/TouristH/Wonder-Plugins@main/public/v1/index.json";
+    internal const string DefaultRepositoryUrl = "https://raw.githubusercontent.com/WonderLauncher/Wonder-Plugins/main/public/v1/index.json";
+    internal const string MirrorRepositoryUrl = "https://cdn.jsdelivr.net/gh/WonderLauncher/Wonder-Plugins@main/public/v1/index.json";
+    private const string LegacyRepositoryUrl = "https://raw.githubusercontent.com/TouristH/Wonder-Plugins/main/public/v1/index.json";
+    private const string LegacyMirrorRepositoryUrl = "https://cdn.jsdelivr.net/gh/TouristH/Wonder-Plugins@main/public/v1/index.json";
     private readonly PluginManager _manager;
     private readonly Action<string>? _openGuide;
     private readonly StackPanel _installed = new() { Spacing = 12 };
@@ -199,7 +202,7 @@ internal sealed partial class PluginManagerWindow : ToolWindow
         var source = _repository.SelectedIndex == 1 ? MirrorRepositoryUrl : DefaultRepositoryUrl;
         try
         {
-            _catalog = await _manager.GetCatalogAsync(source, token);
+            _catalog = await GetOnlineCatalogAsync(source, token);
             _catalogSource = source;
             ShowStatus($"已读取 {_catalog.Select(entry => entry.Id).Distinct().Count()} 个插件，共 {_catalog.Count} 个版本。");
         }
@@ -220,6 +223,19 @@ internal sealed partial class PluginManagerWindow : ToolWindow
         _catalogRequested = true;
         RefreshAvailable();
     });
+
+    private async Task<IReadOnlyList<PluginCatalogEntry>> GetOnlineCatalogAsync(string source, CancellationToken token)
+    {
+        try
+        {
+            return await _manager.GetCatalogAsync(source, token);
+        }
+        catch (HttpRequestException error) when (!token.IsCancellationRequested && error.StatusCode == HttpStatusCode.NotFound)
+        {
+            var legacySource = source == MirrorRepositoryUrl ? LegacyMirrorRepositoryUrl : LegacyRepositoryUrl;
+            return await _manager.GetCatalogAsync(legacySource, token);
+        }
+    }
 
     private Task ImportAsync() => RunAsync("请选择本地插件 ZIP。", async token =>
     {

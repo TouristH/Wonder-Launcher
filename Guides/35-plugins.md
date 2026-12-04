@@ -23,7 +23,7 @@
 
 先选插件与版本，再查看状态文字。绿色表示这个版本和 ZIP 的 SHA-256 已获人工验证，红色表示尚未验证或已撤销。两类已收录版本都可以下载。新版本单独验证，本地包与已取得的验证记录无法匹配时会显示「无法确认」。点安装后，Wonder 核对下载大小、SHA-256 和解压路径。完成后到「已安装」启用。
 
-索引、版本发布和投稿说明见 [Wonder Plugins](https://github.com/TouristH/Wonder-Plugins)。[查看默认目录索引](https://raw.githubusercontent.com/TouristH/Wonder-Plugins/main/public/v1/index.json)
+索引、版本发布和投稿说明见 [Wonder Plugins](https://github.com/WonderLauncher/Wonder-Plugins)。[查看默认目录索引](https://raw.githubusercontent.com/WonderLauncher/Wonder-Plugins/main/public/v1/index.json)
 
 ## 使用插件提供的桌面卡片和启动序列
 
